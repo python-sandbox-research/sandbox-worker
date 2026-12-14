@@ -2,12 +2,15 @@ use crate::application::ports::execution_transaction::ExecutionTransaction;
 use crate::error::Error;
 use crate::infrastructure::db::model::job;
 use crate::infrastructure::db::model::job_status::JobStatus;
+use crate::infrastructure::db::model::result_outbox;
 use crate::infrastructure::db::repository::session_states::SessionStates;
 use sandbox_framework::execution::execution_job::ExecutionJob;
+use sandbox_framework::execution::execution_result::ExecutionResult;
 use sandbox_framework::session::session_state::SessionState;
 use sea_orm::sea_query::{Alias, Expr, ExprTrait, LockBehavior, LockType, Query};
 use sea_orm::{
-    ColumnTrait, Condition, DatabaseTransaction, EntityTrait, QueryFilter, QueryOrder, QuerySelect,
+    ActiveModelTrait, ColumnTrait, Condition, DatabaseTransaction, EntityTrait, QueryFilter,
+    QueryOrder, QuerySelect, Set,
 };
 use uuid::Uuid;
 
@@ -80,6 +83,28 @@ impl ExecutionTransaction for PostgresExecutionTransaction {
         if updated.rows_affected != 1 {
             return Err(format!("No pending job with ID {id}").into());
         }
+        Ok(())
+    }
+
+    async fn append_result(
+        &mut self,
+        job: &ExecutionJob,
+        result: &ExecutionResult,
+    ) -> Result<(), Error> {
+        result_outbox::ActiveModel {
+            execution_id: Set(job.id),
+            payload: Set(serde_json::json!({
+                "execution_id": job.id,
+                "session_id": job.session_id,
+                "step_number": job.step_number,
+                "stdout": result.stdout,
+                "stderr": result.stderr,
+                "exit_code": result.exit_code,
+            })),
+            ..Default::default()
+        }
+        .insert(&self.transaction)
+        .await?;
         Ok(())
     }
 

@@ -62,7 +62,7 @@ impl PipelineProbe {
                     ("secret".into(), b"untrusted overwrite".to_vec()),
                 ]
                 .into(),
-                retained_keys: Default::default(),
+                ..Default::default()
             },
             changes: StateChanges {
                 updates: [("price".into(), b"11".to_vec())].into(),
