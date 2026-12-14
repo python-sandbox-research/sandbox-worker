@@ -58,7 +58,7 @@ async fn malformed_and_conflicting_commands_are_quarantined_without_overwriting_
     context.publish(&original).await;
     context.receive(&mut consumer).await.unwrap();
     let mut changed = original.clone();
-    changed.code = "different code".into();
+    changed.code.text = "different code".into();
     context.publish(&changed).await;
     context.receive(&mut consumer).await.unwrap();
     let quarantined = context
@@ -71,10 +71,7 @@ async fn malformed_and_conflicting_commands_are_quarantined_without_overwriting_
         .unwrap()
         .unwrap();
     quarantined.ack(BasicAckOptions::default()).await.unwrap();
-    assert_eq!(
-        context.dispatcher().execute_next().await.unwrap(),
-        Some(original.id)
-    );
+    assert_eq!(context.execute_next().await.unwrap(), Some(original.id));
     assert_eq!(*context.executor.jobs.lock().unwrap(), [original]);
     drop(consumer);
     context.finish().await;

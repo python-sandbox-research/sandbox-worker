@@ -32,13 +32,10 @@ async fn inbox_survives_reconnect_and_redelivery_without_repeating_completed_exe
             .unwrap(),
         1
     );
-    assert_eq!(
-        context.dispatcher().execute_next().await.unwrap(),
-        Some(first.id)
-    );
+    assert_eq!(context.execute_next().await.unwrap(), Some(first.id));
     context.publish(&first).await;
     context.receive(&mut consumer).await.unwrap();
-    assert_eq!(context.dispatcher().execute_next().await.unwrap(), None);
+    assert_eq!(context.execute_next().await.unwrap(), None);
     assert_eq!(*context.executor.jobs.lock().unwrap(), [first]);
     assert!(
         context

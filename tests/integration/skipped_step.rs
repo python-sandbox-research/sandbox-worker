@@ -1,0 +1,32 @@
+use crate::support::{integration_context::IntegrationContext, job::job};
+use sandbox_worker::application::ports::execution_store::ExecutionStore;
+use sandbox_worker::application::ports::execution_transaction::ExecutionTransaction;
+use sandbox_worker::infrastructure::db::model::{job as stored_job, job_status::JobStatus};
+use sea_orm::{ActiveModelTrait, Set};
+
+#[tokio::test]
+#[ignore = "requires worker PostgreSQL and RabbitMQ; run make test"]
+async fn skipped_step_stays_skipped_and_releases_its_successor() {
+    let context = IntegrationContext::new().await;
+    let first = job(1, "session", 1);
+    let second = job(2, "session", 2);
+    context.inbox.receive(&first).await.unwrap();
+    stored_job::ActiveModel {
+        id: Set(first.id),
+        status: Set(JobStatus::Skipped),
+        ..Default::default()
+    }
+    .update(&context.inbox.db)
+    .await
+    .unwrap();
+
+    context.inbox.receive(&first).await.unwrap();
+    context.inbox.receive(&second).await.unwrap();
+    let mut tx = context.inbox.begin().await.unwrap();
+    assert!(tx.complete(first.id).await.is_err());
+    tx.rollback().await.unwrap();
+
+    assert_eq!(context.execute_next().await.unwrap(), Some(second.id));
+    assert_eq!(*context.executor.jobs.lock().unwrap(), [second]);
+    context.finish().await;
+}

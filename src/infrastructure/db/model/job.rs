@@ -1,4 +1,6 @@
+use crate::infrastructure::db::model::job_status::JobStatus;
 use crate::infrastructure::db::model::relation::Relation;
+use sandbox_framework::code::source_code::SourceCode;
 use sandbox_framework::execution::execution_job::ExecutionJob;
 use sea_orm::entity::prelude::*;
 
@@ -12,7 +14,7 @@ pub struct Model {
     pub code: String,
     pub language: String,
     pub version: String,
-    pub status: String,
+    pub status: JobStatus,
 }
 
 impl ActiveModelBehavior for ActiveModel {}
@@ -23,9 +25,11 @@ impl Model {
             id: self.id,
             session_id: self.session_id,
             step_number: self.step_number,
-            code: self.code,
-            language: self.language,
-            version: self.version,
+            code: SourceCode {
+                text: self.code,
+                language: self.language,
+                version: self.version,
+            },
         }
     }
 }

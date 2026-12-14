@@ -1,6 +1,7 @@
 use crate::error::Error;
 use crate::infrastructure::messaging::dto::message_execution_id::MessageExecutionId;
 use lapin::message::Delivery;
+use sandbox_framework::code::source_code::SourceCode;
 use sandbox_framework::execution::execution_job::ExecutionJob;
 use serde::Deserialize;
 
@@ -70,9 +71,11 @@ impl RunExecution {
             id,
             session_id: message.session_id,
             step_number: message.step_number,
-            code: message.code,
-            language: message.language,
-            version: message.version,
+            code: SourceCode {
+                text: message.code,
+                language: message.language,
+                version: message.version,
+            },
         })
     }
 }

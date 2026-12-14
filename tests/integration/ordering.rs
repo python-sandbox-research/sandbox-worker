@@ -12,7 +12,7 @@ async fn out_of_order_arrival_and_concurrent_dispatchers_preserve_session_order(
     let independent = job(3, "b", 1);
     context.publish(&second).await;
     context.receive(&mut consumer).await.unwrap();
-    assert_eq!(context.dispatcher().execute_next().await.unwrap(), None);
+    assert_eq!(context.execute_next().await.unwrap(), None);
     for job in [&first, &independent] {
         context.publish(job).await;
         context.receive(&mut consumer).await.unwrap();
@@ -23,22 +23,17 @@ async fn out_of_order_arrival_and_concurrent_dispatchers_preserve_session_order(
         .one(&lock)
         .await
         .unwrap();
-    assert_eq!(
-        context.dispatcher().execute_next().await.unwrap(),
-        Some(independent.id)
-    );
-    assert_eq!(context.dispatcher().execute_next().await.unwrap(), None);
+    assert_eq!(context.execute_next().await.unwrap(), Some(independent.id));
+    assert_eq!(context.execute_next().await.unwrap(), None);
     lock.rollback().await.unwrap();
-    let a = context.dispatcher();
-    let b = context.dispatcher();
-    let (a_result, b_result) = tokio::join!(a.execute_next(), b.execute_next());
+    let (a_result, b_result) = tokio::join!(context.execute_next(), context.execute_next());
     a_result.unwrap();
     b_result.unwrap();
-    while a.execute_next().await.unwrap().is_some() {}
+    while context.execute_next().await.unwrap().is_some() {}
     assert_eq!(
         *context.executor.jobs.lock().unwrap(),
         [independent, first, second]
     );
-    drop((a, b, consumer));
+    drop(consumer);
     context.finish().await;
 }

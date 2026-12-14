@@ -18,13 +18,10 @@ async fn redelivered_v1_job_matches_migrated_uuid_without_running_twice() {
         .publish_raw(&serde_json::to_vec(&legacy).unwrap(), properties)
         .await;
     context.receive(&mut consumer).await.unwrap();
-    assert_eq!(
-        context.dispatcher().execute_next().await.unwrap(),
-        Some(migrated.id)
-    );
+    assert_eq!(context.execute_next().await.unwrap(), Some(migrated.id));
     context.publish(&migrated).await;
     context.receive(&mut consumer).await.unwrap();
-    assert_eq!(context.dispatcher().execute_next().await.unwrap(), None);
+    assert_eq!(context.execute_next().await.unwrap(), None);
     assert_eq!(*context.executor.jobs.lock().unwrap(), [migrated]);
     drop(consumer);
     context.finish().await;

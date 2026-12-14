@@ -127,27 +127,16 @@ impl RabbitConsumer {
         Ok(())
     }
 
-    pub async fn run(url: &str, queue: &str, inbox: &Inbox) {
+    pub async fn run(mut self, inbox: &Inbox) -> Result<(), Error> {
         loop {
-            match Self::connect(url, queue).await {
-                Ok(mut consumer) => {
-                    println!("Consuming execution commands from {queue}");
-                    loop {
-                        if let Err(error) = consumer.receive_one(inbox).await {
-                            eprintln!("Consumer delivery failed: {error}");
-                            break;
-                        }
-                    }
-                    let _ = timeout(
-                        Duration::from_secs(5),
-                        consumer.connection.close(200, "reconnect".into()),
-                    )
-                    .await;
-                    eprintln!("Consumer disconnected; reconnecting");
-                }
-                Err(error) => eprintln!("RabbitMQ consumer unavailable; will retry: {error}"),
+            if let Err(error) = self.receive_one(inbox).await {
+                let _ = timeout(
+                    Duration::from_secs(5),
+                    self.connection.close(200, "reconnect".into()),
+                )
+                .await;
+                return Err(error);
             }
-            sleep(Duration::from_secs(1)).await;
         }
     }
 }

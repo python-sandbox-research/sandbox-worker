@@ -1,12 +1,12 @@
+use crate::application::ports::execution_store::ExecutionStore;
+use crate::error::Error;
 use crate::infrastructure::db::errors::inbox_error::InboxError;
 use crate::infrastructure::db::model::job;
+use crate::infrastructure::db::model::job_status::JobStatus;
+use crate::infrastructure::db::transaction::postgres_execution_transaction::PostgresExecutionTransaction;
 use sandbox_framework::execution::execution_job::ExecutionJob;
-use sandbox_framework::execution::execution_outcome::ExecutionOutcome;
-use sea_orm::sea_query::{Alias, Expr, ExprTrait, LockBehavior, LockType, OnConflict, Query};
-use sea_orm::{
-    ColumnTrait, Condition, DatabaseConnection, DatabaseTransaction, DbErr, EntityTrait,
-    QueryFilter, QueryOrder, QuerySelect, Set,
-};
+use sea_orm::sea_query::OnConflict;
+use sea_orm::{DatabaseConnection, EntityTrait, Set, TransactionTrait};
 
 #[derive(Clone)]
 pub struct Inbox {
@@ -19,10 +19,10 @@ impl Inbox {
             id: Set(execution.id),
             session_id: Set(execution.session_id.clone()),
             step_number: Set(execution.step_number),
-            code: Set(execution.code.clone()),
-            language: Set(execution.language.clone()),
-            version: Set(execution.version.clone()),
-            status: Set("pending".into()),
+            code: Set(execution.code.text.clone()),
+            language: Set(execution.code.language.clone()),
+            version: Set(execution.code.version.clone()),
+            status: Set(JobStatus::Pending),
         })
         .on_conflict(OnConflict::new().do_nothing().to_owned())
         .exec_without_returning(&self.db)
@@ -33,58 +33,12 @@ impl Inbox {
         }
         Ok(())
     }
+}
 
-    pub async fn next_ready(
-        &self,
-        tx: &DatabaseTransaction,
-    ) -> Result<Option<ExecutionJob>, DbErr> {
-        let previous = Alias::new("previous");
-        let completed_predecessor = Query::select()
-            .expr(Expr::val(1))
-            .from_as(job::Entity, previous.clone())
-            .and_where(
-                Expr::col((previous.clone(), job::Column::SessionId))
-                    .equals((job::Entity, job::Column::SessionId)),
-            )
-            .and_where(
-                Expr::col((previous.clone(), job::Column::StepNumber)).eq(Expr::col((
-                    job::Entity,
-                    job::Column::StepNumber,
-                ))
-                .sub(1)),
-            )
-            .and_where(Expr::col((previous, job::Column::Status)).eq("mocked"))
-            .to_owned();
-        let mut query = job::Entity::find()
-            .filter(job::Column::Status.eq("pending"))
-            .filter(
-                Condition::any()
-                    .add(job::Column::StepNumber.eq(1))
-                    .add(Expr::exists(completed_predecessor)),
-            )
-            .order_by_asc(job::Column::Id);
-        QuerySelect::query(&mut query).lock_with_tables_behavior(
-            LockType::Update,
-            [job::Entity],
-            LockBehavior::SkipLocked,
-        );
-        Ok(query.one(tx).await?.map(job::Model::into_job))
-    }
+impl ExecutionStore for Inbox {
+    type Transaction = PostgresExecutionTransaction;
 
-    pub async fn complete(
-        &self,
-        tx: &DatabaseTransaction,
-        id: uuid::Uuid,
-        outcome: ExecutionOutcome,
-    ) -> Result<(), DbErr> {
-        let status = match outcome {
-            ExecutionOutcome::Mocked => "mocked",
-        };
-        job::Entity::update_many()
-            .filter(job::Column::Id.eq(id))
-            .col_expr(job::Column::Status, Expr::value(status))
-            .exec(tx)
-            .await?;
-        Ok(())
+    async fn begin(&self) -> Result<Self::Transaction, Error> {
+        Ok(PostgresExecutionTransaction::new(self.db.begin().await?))
     }
 }

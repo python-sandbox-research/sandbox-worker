@@ -1,38 +1,34 @@
 use sandbox_framework::execution::{
-    execution_job::ExecutionJob, execution_outcome::ExecutionOutcome,
-    execution_plan::ExecutionPlan, execution_result::ExecutionResult, executor::Executor,
+    execution_job::ExecutionJob, execution_plan::ExecutionPlan, execution_result::ExecutionResult,
+    executor::Executor,
 };
-use sandbox_framework::port_future::PortFuture;
 use sandbox_framework::session::session_controller::SessionController;
 use sandbox_worker::error::Error;
 use std::sync::{
-    Arc, Mutex,
+    Mutex,
     atomic::{AtomicBool, Ordering},
 };
 
-#[derive(Clone, Default)]
+#[derive(Default)]
 pub struct RecordingExecutor {
-    pub jobs: Arc<Mutex<Vec<ExecutionJob>>>,
-    pub fail: Arc<AtomicBool>,
+    pub jobs: Mutex<Vec<ExecutionJob>>,
+    pub fail: AtomicBool,
 }
 
-impl Executor for RecordingExecutor {
-    fn execute<'a>(
-        &'a self,
-        job: &'a ExecutionJob,
-        plan: &'a ExecutionPlan,
-        _: &'a dyn SessionController,
-    ) -> PortFuture<'a, Result<ExecutionResult, Error>> {
-        Box::pin(async move {
-            if self.fail.load(Ordering::SeqCst) {
-                return Err(std::io::Error::other("executor unavailable").into());
-            }
-            self.jobs.lock().unwrap().push(job.clone());
-            Ok(ExecutionResult {
-                outcome: ExecutionOutcome::Mocked,
-                projection: plan.projection.clone(),
-                retained_keys: Default::default(),
-            })
+impl Executor for &RecordingExecutor {
+    async fn execute(
+        &self,
+        job: &ExecutionJob,
+        plan: &ExecutionPlan,
+        _: &impl SessionController,
+    ) -> Result<ExecutionResult, Error> {
+        if self.fail.load(Ordering::SeqCst) {
+            return Err(std::io::Error::other("executor unavailable").into());
+        }
+        self.jobs.lock().unwrap().push(job.clone());
+        Ok(ExecutionResult {
+            projection: plan.projection.clone(),
+            retained_keys: Default::default(),
         })
     }
 }

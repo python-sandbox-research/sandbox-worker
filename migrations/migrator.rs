@@ -26,6 +26,7 @@ impl MigratorTrait for Migrator {
             Box::new(Migration),
             Box::new(crate::migrations::session_state::Migration),
             Box::new(crate::migrations::execution_uuid::Migration),
+            Box::new(crate::migrations::inbox_status::Migration),
         ]
     }
 }
