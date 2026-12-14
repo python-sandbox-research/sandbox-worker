@@ -1,4 +1,5 @@
 mod delivery;
+mod legacy_delivery;
 mod ordering;
 mod quarantine;
 mod retry;

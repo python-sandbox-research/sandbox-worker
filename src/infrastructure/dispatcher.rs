@@ -13,7 +13,7 @@ pub struct Dispatcher {
 }
 
 impl Dispatcher {
-    pub async fn execute_next(&self) -> Result<Option<i64>, Error> {
+    pub async fn execute_next(&self) -> Result<Option<uuid::Uuid>, Error> {
         let tx = self.inbox.db.begin().await?;
         let Some(job) = self.inbox.next_ready(&tx).await? else {
             tx.rollback().await?;

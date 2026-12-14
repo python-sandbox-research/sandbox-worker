@@ -15,6 +15,7 @@ name = "worker"
 path = "tests/main.rs"
 
 [dependencies]
+uuid.workspace = true
 sandbox-framework = { path = "../framework" }
 envy.workspace = true
 serde.workspace = true

@@ -74,7 +74,7 @@ impl Inbox {
     pub async fn complete(
         &self,
         tx: &DatabaseTransaction,
-        id: i64,
+        id: uuid::Uuid,
         outcome: ExecutionOutcome,
     ) -> Result<(), DbErr> {
         let status = match outcome {

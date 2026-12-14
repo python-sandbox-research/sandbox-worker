@@ -16,8 +16,10 @@ async fn session_state_commits_with_completion_and_survives_reconnection() {
     let tx = context.inbox.db.begin().await.unwrap();
     SessionStates::save(&tx, "session", &initial).await.unwrap();
     tx.commit().await.unwrap();
-    context.inbox.receive(&job(1, "session", 1)).await.unwrap();
-    context.inbox.receive(&job(2, "session", 2)).await.unwrap();
+    let first = job(9, "session", 1);
+    let second = job(2, "session", 2);
+    context.inbox.receive(&first).await.unwrap();
+    context.inbox.receive(&second).await.unwrap();
     context.changes.updates = [("counter".into(), b"1".to_vec())].into();
 
     // Fail completion after the state write: both changes must roll back.
@@ -31,12 +33,12 @@ async fn session_state_commits_with_completion_and_survives_reconnection() {
         .unwrap()
         .unwrap();
     assert_eq!(saved.state, serde_json::to_value(&initial).unwrap());
-    let first = stored_job::Entity::find_by_id(1)
+    let saved_job = stored_job::Entity::find_by_id(first.id)
         .one(&context.inbox.db)
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(first.status, "pending");
+    assert_eq!(saved_job.status, "pending");
     context
         .inbox
         .db
@@ -44,19 +46,25 @@ async fn session_state_commits_with_completion_and_survives_reconnection() {
         .await
         .unwrap();
 
-    assert_eq!(context.dispatcher().execute_next().await.unwrap(), Some(1));
-    let first = stored_job::Entity::find_by_id(1)
+    assert_eq!(
+        context.dispatcher().execute_next().await.unwrap(),
+        Some(first.id)
+    );
+    let saved_job = stored_job::Entity::find_by_id(first.id)
         .one(&context.inbox.db)
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(first.status, "mocked");
+    assert_eq!(saved_job.status, "mocked");
 
     let reconnected = context.reconnect().await;
     let old = std::mem::replace(&mut context.inbox, reconnected);
     old.db.close().await.unwrap();
     context.changes.updates = [("total".into(), b"42".to_vec())].into();
-    assert_eq!(context.dispatcher().execute_next().await.unwrap(), Some(2));
+    assert_eq!(
+        context.dispatcher().execute_next().await.unwrap(),
+        Some(second.id)
+    );
     let saved = session::Entity::find_by_id("session")
         .one(&context.inbox.db)
         .await

@@ -25,6 +25,7 @@ impl MigratorTrait for Migrator {
         vec![
             Box::new(Migration),
             Box::new(crate::migrations::session_state::Migration),
+            Box::new(crate::migrations::execution_uuid::Migration),
         ]
     }
 }

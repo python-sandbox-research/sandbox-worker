@@ -130,13 +130,13 @@ impl IntegrationContext {
         BasicProperties::default()
             .with_delivery_mode(2)
             .with_content_type("application/json".into())
-            .with_type("execution.run.v1".into())
+            .with_type("execution.run.v2".into())
             .with_message_id(job.id.to_string().into())
             .with_correlation_id(job.session_id.clone().into())
     }
 
     pub fn payload(job: &ExecutionJob) -> serde_json::Value {
-        json!({"schema_version":1,"message_id":job.id.to_string(),"execution_id":job.id,
+        json!({"schema_version":2,"message_id":job.id.to_string(),"execution_id":job.id,
             "session_id":job.session_id,"step_number":job.step_number,"code":job.code,"language":job.language,"version":job.version})
     }
 

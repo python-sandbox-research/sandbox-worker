@@ -7,7 +7,7 @@ use sea_orm::{EntityTrait, QuerySelect, TransactionTrait};
 async fn out_of_order_arrival_and_concurrent_dispatchers_preserve_session_order() {
     let context = IntegrationContext::new().await;
     let mut consumer = context.consumer().await;
-    let first = job(1, "a", 1);
+    let first = job(9, "a", 1);
     let second = job(2, "a", 2);
     let independent = job(3, "b", 1);
     context.publish(&second).await;
@@ -18,12 +18,15 @@ async fn out_of_order_arrival_and_concurrent_dispatchers_preserve_session_order(
         context.receive(&mut consumer).await.unwrap();
     }
     let lock = context.inbox.db.begin().await.unwrap();
-    stored_job::Entity::find_by_id(1)
+    stored_job::Entity::find_by_id(first.id)
         .lock_exclusive()
         .one(&lock)
         .await
         .unwrap();
-    assert_eq!(context.dispatcher().execute_next().await.unwrap(), Some(3));
+    assert_eq!(
+        context.dispatcher().execute_next().await.unwrap(),
+        Some(independent.id)
+    );
     assert_eq!(context.dispatcher().execute_next().await.unwrap(), None);
     lock.rollback().await.unwrap();
     let a = context.dispatcher();

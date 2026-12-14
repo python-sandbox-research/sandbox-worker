@@ -1,4 +1,5 @@
 use crate::error::Error;
+use crate::infrastructure::messaging::dto::message_execution_id::MessageExecutionId;
 use lapin::message::Delivery;
 use sandbox_framework::execution::execution_job::ExecutionJob;
 use serde::Deserialize;
@@ -8,7 +9,7 @@ use serde::Deserialize;
 pub struct RunExecution {
     schema_version: u8,
     message_id: String,
-    execution_id: i64,
+    execution_id: MessageExecutionId,
     session_id: String,
     step_number: i64,
     code: String,
@@ -23,10 +24,19 @@ impl RunExecution {
         }
         let message: Self = serde_json::from_slice(&delivery.data)?;
         let properties = &delivery.properties;
-        if message.schema_version != 1
-            || message.execution_id <= 0
-            || message.step_number <= 0
-            || message.message_id != message.execution_id.to_string()
+        let id = message
+            .execution_id
+            .resolve(
+                message.schema_version,
+                &message.message_id,
+                properties
+                    .kind()
+                    .as_ref()
+                    .map(|value| value.as_str())
+                    .unwrap_or_default(),
+            )
+            .ok_or("invalid execution ID or message version")?;
+        if message.step_number <= 0
             || message.session_id.is_empty()
             || message.session_id.len() > 128
             || !message
@@ -53,12 +63,11 @@ impl RunExecution {
                 .as_ref()
                 .map(|value| value.as_str())
                 != Some("application/json")
-            || properties.kind().as_ref().map(|value| value.as_str()) != Some("execution.run.v1")
         {
             return Err(std::io::Error::other("invalid execution command or AMQP metadata").into());
         }
         Ok(ExecutionJob {
-            id: message.execution_id,
+            id,
             session_id: message.session_id,
             step_number: message.step_number,
             code: message.code,

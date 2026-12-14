@@ -10,18 +10,27 @@ async fn malformed_and_conflicting_commands_are_quarantined_without_overwriting_
     let mut consumer = context.consumer().await;
     let original = job(1, "session", 1);
     let mut future = IntegrationContext::payload(&original);
-    future["schema_version"] = 2.into();
+    future["schema_version"] = 3.into();
+    let mut invalid_id = IntegrationContext::payload(&original);
+    invalid_id["execution_id"] = 1.into();
+    let mut wrong_version = original.clone();
+    wrong_version.id = uuid::uuid!("39256133-5c27-41fe-a767-3a4dea90b1e6");
     let mut empty = IntegrationContext::payload(&original);
     empty["code"] = "  ".into();
-    for bytes in [
-        b"{".to_vec(),
-        serde_json::to_vec(&future).unwrap(),
-        serde_json::to_vec(&empty).unwrap(),
+    for (bytes, job) in [
+        (b"{".to_vec(), &original),
+        (serde_json::to_vec(&future).unwrap(), &original),
+        (serde_json::to_vec(&invalid_id).unwrap(), &original),
+        (serde_json::to_vec(&empty).unwrap(), &original),
+        (
+            serde_json::to_vec(&IntegrationContext::payload(&wrong_version)).unwrap(),
+            &wrong_version,
+        ),
     ] {
         context
             .publish_raw(
                 &bytes,
-                IntegrationContext::properties(&original).with_expiration("60000".into()),
+                IntegrationContext::properties(job).with_expiration("60000".into()),
             )
             .await;
         context.receive(&mut consumer).await.unwrap();
@@ -62,7 +71,10 @@ async fn malformed_and_conflicting_commands_are_quarantined_without_overwriting_
         .unwrap()
         .unwrap();
     quarantined.ack(BasicAckOptions::default()).await.unwrap();
-    assert_eq!(context.dispatcher().execute_next().await.unwrap(), Some(1));
+    assert_eq!(
+        context.dispatcher().execute_next().await.unwrap(),
+        Some(original.id)
+    );
     assert_eq!(*context.executor.jobs.lock().unwrap(), [original]);
     drop(consumer);
     context.finish().await;
