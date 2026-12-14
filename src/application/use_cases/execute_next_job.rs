@@ -26,17 +26,8 @@ impl<S: ExecutionStore, A: Analyzer, C: SessionController, E: Executor> ExecuteN
 
     pub async fn execute(&self) -> Result<Option<Uuid>, Error> {
         let mut transaction = self.store.begin().await?;
-        let result = self.process_next(&mut transaction).await;
-        if matches!(result, Ok(Some(_))) {
-            transaction.commit().await?;
-        } else {
-            transaction.rollback().await?;
-        }
-        result
-    }
-
-    async fn process_next(&self, transaction: &mut S::Transaction) -> Result<Option<Uuid>, Error> {
         let Some(job) = transaction.next_ready().await? else {
+            transaction.rollback().await?;
             return Ok(None);
         };
 
@@ -52,7 +43,7 @@ impl<S: ExecutionStore, A: Analyzer, C: SessionController, E: Executor> ExecuteN
 
         transaction.save_state(&job.session_id, &state).await?;
         transaction.complete(job.id).await?;
-        transaction.append_result(&job, &result).await?;
+        transaction.commit().await?;
         Ok(Some(job.id))
     }
 }

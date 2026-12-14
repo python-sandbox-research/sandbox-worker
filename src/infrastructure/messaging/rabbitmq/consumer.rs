@@ -2,7 +2,6 @@ use crate::error::Error;
 use crate::infrastructure::db::errors::inbox_error::InboxError;
 use crate::infrastructure::db::repository::inbox::Inbox;
 use crate::infrastructure::messaging::dto::run_execution::RunExecution;
-use crate::infrastructure::messaging::rabbitmq::result_publisher::ResultPublisher;
 use futures_util::StreamExt;
 use lapin::message::Delivery;
 use lapin::options::{
@@ -93,13 +92,6 @@ impl RabbitConsumer {
         }
         delivery.ack(BasicAckOptions::default()).await?;
         Ok(())
-    }
-
-    pub fn result_publisher(&self, queue: &str) -> ResultPublisher {
-        ResultPublisher {
-            channel: self.channel.clone(),
-            queue: format!("{queue}.results"),
-        }
     }
 
     async fn quarantine(&self, delivery: &Delivery) -> Result<(), Error> {

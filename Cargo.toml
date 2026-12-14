@@ -23,5 +23,5 @@ serde_json.workspace = true
 sea-orm.workspace = true
 sea-orm-migration.workspace = true
 lapin.workspace = true
-tokio = { workspace = true, features = ["io-util"] }
+tokio.workspace = true
 futures-util.workspace = true

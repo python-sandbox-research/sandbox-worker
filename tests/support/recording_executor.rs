@@ -28,7 +28,7 @@ impl Executor for &RecordingExecutor {
         self.jobs.lock().unwrap().push(job.clone());
         Ok(ExecutionResult {
             projection: plan.projection.clone(),
-            ..Default::default()
+            retained_keys: Default::default(),
         })
     }
 }

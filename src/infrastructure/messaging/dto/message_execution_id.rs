@@ -3,7 +3,7 @@ use uuid::{Uuid, Variant, Version};
 
 #[derive(Deserialize)]
 #[serde(untagged)]
-pub enum MessageExecutionId {
+pub(super) enum MessageExecutionId {
     Current(Uuid),
     Legacy(i64),
 }

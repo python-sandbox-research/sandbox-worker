@@ -10,13 +10,8 @@ pub async fn run_consumer(settings: &WorkerSettings, inbox: &Inbox) {
         match RabbitConsumer::connect(&settings.amqp_url, queue).await {
             Ok(consumer) => {
                 println!("Consuming execution commands from {queue}");
-                let publisher = consumer.result_publisher(queue);
-                let result = tokio::select! {
-                    result = consumer.run(inbox) => result,
-                    result = publisher.run(&inbox.db) => result,
-                };
-                if let Err(error) = result {
-                    eprintln!("Worker messaging disconnected, will retry: {error}");
+                if let Err(error) = consumer.run(inbox).await {
+                    eprintln!("Consumer disconnected, will retry: {error}");
                 }
             }
             Err(error) => eprintln!("RabbitMQ consumer unavailable, will retry: {error}"),
