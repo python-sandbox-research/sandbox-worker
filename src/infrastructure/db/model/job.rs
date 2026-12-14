@@ -1,0 +1,31 @@
+use crate::infrastructure::db::model::relation::Relation;
+use sandbox_framework::execution::execution_job::ExecutionJob;
+use sea_orm::entity::prelude::*;
+
+#[derive(Clone, Debug, PartialEq, Eq, DeriveEntityModel)]
+#[sea_orm(table_name = "execution_inbox")]
+pub struct Model {
+    #[sea_orm(primary_key, auto_increment = false)]
+    pub id: i64,
+    pub session_id: String,
+    pub step_number: i64,
+    pub code: String,
+    pub language: String,
+    pub version: String,
+    pub status: String,
+}
+
+impl ActiveModelBehavior for ActiveModel {}
+
+impl Model {
+    pub fn into_job(self) -> ExecutionJob {
+        ExecutionJob {
+            id: self.id,
+            session_id: self.session_id,
+            step_number: self.step_number,
+            code: self.code,
+            language: self.language,
+            version: self.version,
+        }
+    }
+}

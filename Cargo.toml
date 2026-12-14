@@ -1,0 +1,26 @@
+[package]
+name = "sandbox-worker"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+autotests = false
+default-run = "sandbox-worker"
+
+[[bin]]
+name = "worker-migrate"
+path = "migrations/main.rs"
+
+[[test]]
+name = "worker"
+path = "tests/main.rs"
+
+[dependencies]
+sandbox-framework = { path = "../framework" }
+envy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sea-orm.workspace = true
+sea-orm-migration.workspace = true
+lapin.workspace = true
+tokio.workspace = true
+futures-util.workspace = true
