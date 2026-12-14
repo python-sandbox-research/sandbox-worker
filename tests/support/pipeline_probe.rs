@@ -62,7 +62,7 @@ impl PipelineProbe {
                     ("secret".into(), b"untrusted overwrite".to_vec()),
                 ]
                 .into(),
-                retained_keys: Default::default(),
+                ..Default::default()
             },
             changes: StateChanges {
                 updates: [("price".into(), b"11".to_vec())].into(),
@@ -165,7 +165,6 @@ impl Executor for &PipelineProbe {
         assert_eq!(job, &self.job);
         assert_eq!(plan, &self.plan);
         assert!(!plan.projection.contains_key("secret"));
-        // A guest may handle a denied file operation and still finish the step.
         let access = controller
             .authorize_file(&plan.policy, &self.analysis.files[0])
             .await?;

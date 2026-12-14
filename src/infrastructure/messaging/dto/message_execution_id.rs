@@ -3,7 +3,7 @@ use uuid::{Uuid, Variant, Version};
 
 #[derive(Deserialize)]
 #[serde(untagged)]
-pub(super) enum MessageExecutionId {
+pub enum MessageExecutionId {
     Current(Uuid),
     Legacy(i64),
 }
@@ -18,7 +18,6 @@ impl MessageExecutionId {
             {
                 Some(*id)
             }
-            // In-flight v1 deliveries must match the IDs assigned by both migrations.
             (Self::Legacy(id), 1, "execution.run.v1")
                 if *id > 0 && id.to_string() == message_id =>
             {

@@ -23,7 +23,6 @@ async fn session_state_commits_with_completion_and_survives_reconnection() {
     context.inbox.receive(&second).await.unwrap();
     context.changes.updates = [("counter".into(), b"1".to_vec())].into();
 
-    // Fail completion after the state write: both changes must roll back.
     context.inbox.db.execute_unprepared(
         "ALTER TABLE execution_inbox ADD CONSTRAINT reject_completion CHECK (status = 'pending')",
     ).await.unwrap();
