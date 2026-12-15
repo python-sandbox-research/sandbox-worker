@@ -22,9 +22,10 @@ async fn skipped_step_stays_skipped_and_releases_its_successor() {
 
     context.inbox.receive(&first).await.unwrap();
     context.inbox.receive(&second).await.unwrap();
-    let mut tx = context.inbox.begin().await.unwrap();
-    assert!(tx.complete(first.id).await.is_err());
-    tx.rollback().await.unwrap();
+    {
+        let mut tx = context.inbox.begin().await.unwrap();
+        assert!(tx.complete(first.id).await.is_err());
+    }
 
     assert_eq!(context.execute_next().await.unwrap(), Some(second.id));
     assert_eq!(*context.executor.jobs.lock().unwrap(), [second]);

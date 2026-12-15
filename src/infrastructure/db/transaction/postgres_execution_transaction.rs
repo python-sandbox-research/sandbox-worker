@@ -6,7 +6,9 @@ use crate::infrastructure::db::model::result_outbox;
 use crate::infrastructure::db::repository::session_states::SessionStates;
 use sandbox_framework::execution::execution_job::ExecutionJob;
 use sandbox_framework::execution::execution_result::ExecutionResult;
-use sandbox_framework::session::session_state::SessionState;
+use sandbox_framework::session::{
+    session_context::SessionContext, session_repository::SessionRepository,
+};
 use sea_orm::sea_query::{Alias, Expr, ExprTrait, LockBehavior, LockType, Query};
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, Condition, DatabaseTransaction, EntityTrait, QueryFilter,
@@ -21,6 +23,16 @@ pub struct PostgresExecutionTransaction {
 impl PostgresExecutionTransaction {
     pub fn new(transaction: DatabaseTransaction) -> Self {
         Self { transaction }
+    }
+}
+
+impl SessionRepository for PostgresExecutionTransaction {
+    async fn load(&mut self, session_id: &str) -> Result<Option<SessionContext>, Error> {
+        SessionStates::load(&self.transaction, session_id).await
+    }
+
+    async fn save(&mut self, session_id: &str, session: &SessionContext) -> Result<(), Error> {
+        SessionStates::save(&self.transaction, session_id, session).await
     }
 }
 
@@ -65,14 +77,6 @@ impl ExecutionTransaction for PostgresExecutionTransaction {
             .map(job::Model::into_job))
     }
 
-    async fn load_state(&mut self, session_id: &str) -> Result<SessionState, Error> {
-        SessionStates::load(&self.transaction, session_id).await
-    }
-
-    async fn save_state(&mut self, session_id: &str, state: &SessionState) -> Result<(), Error> {
-        SessionStates::save(&self.transaction, session_id, state).await
-    }
-
     async fn complete(&mut self, id: Uuid) -> Result<(), Error> {
         let updated = job::Entity::update_many()
             .filter(job::Column::Id.eq(id))
@@ -110,11 +114,6 @@ impl ExecutionTransaction for PostgresExecutionTransaction {
 
     async fn commit(self) -> Result<(), Error> {
         self.transaction.commit().await?;
-        Ok(())
-    }
-
-    async fn rollback(self) -> Result<(), Error> {
-        self.transaction.rollback().await?;
         Ok(())
     }
 }

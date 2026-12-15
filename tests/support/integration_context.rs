@@ -5,9 +5,9 @@ use lapin::options::{
 };
 use lapin::types::{AMQPValue, FieldTable};
 use lapin::{BasicProperties, Channel, Confirmation, Connection, ConnectionProperties};
-use sandbox_framework::analysis::code_analyzer::CodeAnalyzer;
+use sandbox_framework::Sandbox;
+use sandbox_framework::analysis::{analysis_result::AnalysisResult, code_analyzer::CodeAnalyzer};
 use sandbox_framework::execution::execution_job::ExecutionJob;
-use sandbox_framework::session::state_changes::StateChanges;
 use sandbox_framework::session::state_controller::StateController;
 use sandbox_worker::application::use_cases::execute_next_job::ExecuteNextJob;
 use sandbox_worker::error::Error;
@@ -21,7 +21,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 pub struct IntegrationContext {
     pub inbox: Inbox,
     pub executor: RecordingExecutor,
-    pub changes: StateChanges,
+    pub analysis: AnalysisResult,
     pub connection: Connection,
     pub channel: Channel,
     pub queue: String,
@@ -82,7 +82,7 @@ impl IntegrationContext {
         Self {
             inbox: Inbox { db },
             executor: RecordingExecutor::default(),
-            changes: StateChanges::default(),
+            analysis: AnalysisResult::default(),
             connection,
             channel,
             queue,
@@ -93,15 +93,16 @@ impl IntegrationContext {
     }
 
     pub async fn execute_next(&self) -> Result<Option<uuid::Uuid>, Error> {
-        ExecuteNextJob::new(
-            self.inbox.clone(),
-            CodeAnalyzer::default(),
-            StateController {
-                changes: self.changes.clone(),
-                ..Default::default()
-            },
-            &self.executor,
-        )
+        ExecuteNextJob {
+            store: self.inbox.clone(),
+            sandbox: Sandbox::new(
+                CodeAnalyzer {
+                    analysis: self.analysis.clone(),
+                },
+                StateController,
+                &self.executor,
+            ),
+        }
         .execute()
         .await
     }

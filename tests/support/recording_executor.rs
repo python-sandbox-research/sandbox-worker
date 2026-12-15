@@ -13,6 +13,8 @@ use std::sync::{
 pub struct RecordingExecutor {
     pub jobs: Mutex<Vec<ExecutionJob>>,
     pub fail: AtomicBool,
+    pub plans: Mutex<Vec<ExecutionPlan>>,
+    pub result: ExecutionResult,
 }
 
 impl Executor for &RecordingExecutor {
@@ -26,9 +28,7 @@ impl Executor for &RecordingExecutor {
             return Err(std::io::Error::other("executor unavailable").into());
         }
         self.jobs.lock().unwrap().push(job.clone());
-        Ok(ExecutionResult {
-            projection: plan.projection.clone(),
-            ..Default::default()
-        })
+        self.plans.lock().unwrap().push(plan.clone());
+        Ok(self.result.clone())
     }
 }

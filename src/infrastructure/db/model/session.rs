@@ -7,6 +7,7 @@ pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
     pub session_id: String,
     pub state: Json,
+    pub permissions: Json,
 }
 
 impl ActiveModelBehavior for ActiveModel {}

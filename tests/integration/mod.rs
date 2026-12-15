@@ -1,5 +1,6 @@
 mod cancellation;
 mod delivery;
+mod failed_program;
 mod legacy_delivery;
 mod ordering;
 mod quarantine;

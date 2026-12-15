@@ -16,7 +16,7 @@ path = "tests/main.rs"
 
 [dependencies]
 uuid.workspace = true
-sandbox-framework = { path = "../framework" }
+sandbox-framework = { path = "../framework", features = ["serde"] }
 envy.workspace = true
 serde.workspace = true
 serde_json.workspace = true
