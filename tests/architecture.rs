@@ -1,3 +1,4 @@
+use crate::support::framework_path::framework_path;
 use std::fs;
 use std::path::Path;
 use std::process::Command;
@@ -32,7 +33,7 @@ path = "lib.rs"
 sandbox-framework = {{ path = {:?} }}
 uuid = "1"
 "#,
-            root.join("../framework"),
+            framework_path(),
         ),
     )
     .unwrap();
