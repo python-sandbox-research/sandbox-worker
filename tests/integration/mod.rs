@@ -3,6 +3,7 @@ mod delivery;
 mod failed_program;
 mod legacy_delivery;
 mod ordering;
+mod pending_inbox;
 mod quarantine;
 mod result_delivery;
 mod retry;

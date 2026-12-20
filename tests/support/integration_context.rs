@@ -13,6 +13,9 @@ use sandbox_worker::application::use_cases::execute_next_job::ExecuteNextJob;
 use sandbox_worker::error::Error;
 use sandbox_worker::infrastructure::db::repository::inbox::Inbox;
 use sandbox_worker::infrastructure::messaging::rabbitmq::consumer::RabbitConsumer;
+use sandbox_worker::infrastructure::messaging::rabbitmq::consumer::connect_consumer;
+use sandbox_worker::jobs::receive::receive;
+use sandbox_worker::settings::worker_settings::WorkerSettings;
 use sea_orm::{ConnectOptions, ConnectionTrait, Database, DatabaseConnection};
 use serde_json::json;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -114,17 +117,23 @@ impl IntegrationContext {
     }
 
     pub async fn consumer(&self) -> RabbitConsumer {
-        RabbitConsumer::connect(&self.amqp_url, &self.queue)
-            .await
-            .unwrap()
+        connect_consumer(&self.amqp_url, &self.queue).await.unwrap()
     }
 
     pub async fn receive(&self, consumer: &mut RabbitConsumer) -> Result<(), Error> {
-        tokio::time::timeout(
-            std::time::Duration::from_secs(10),
-            consumer.receive_one(&self.inbox),
-        )
-        .await?
+        let delivery =
+            tokio::time::timeout(std::time::Duration::from_secs(10), consumer.next()).await??;
+        receive(&self.inbox, consumer, delivery).await
+    }
+
+    pub fn settings(&self) -> WorkerSettings {
+        WorkerSettings {
+            worker_database_url: std::env::var("TEST_DATABASE_URL").unwrap(),
+            amqp_url: self.amqp_url.clone(),
+            execution_queue: self.queue.clone(),
+            vm_amqp_url: self.amqp_url.clone(),
+            vm_request_queue: format!("{}.vm", self.queue),
+        }
     }
 
     pub fn properties(job: &ExecutionJob) -> BasicProperties {

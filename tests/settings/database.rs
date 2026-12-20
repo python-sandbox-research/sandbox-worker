@@ -7,6 +7,11 @@ fn worker_and_migrations_require_their_own_database() {
         ("DATABASE_URL".into(), "postgres://localhost/api".into()),
         ("AMQP_URL".into(), "amqp://localhost".into()),
         ("EXECUTION_QUEUE".into(), "executions.run.v1".into()),
+        ("VM_AMQP_URL".into(), "amqp://vm-rabbitmq".into()),
+        (
+            "VM_REQUEST_QUEUE".into(),
+            "vm.execution.requested.v1".into(),
+        ),
     ];
     let worker_error = envy::from_iter::<_, WorkerSettings>(environment.clone())
         .err()

@@ -1,21 +1,19 @@
-mod run_consumer;
+mod retry;
 
-use crate::run_consumer::run_consumer;
+use crate::retry::retry;
 use sandbox_worker::error::Error;
 use sandbox_worker::infrastructure::db::connect::connect;
-use sandbox_worker::infrastructure::db::repository::inbox::Inbox;
+use sandbox_worker::jobs::{run_inbox, run_outbox};
 use sandbox_worker::settings::worker_settings::WorkerSettings;
 use sandbox_worker::shutdown::shutdown;
 
 #[tokio::main]
 async fn main() -> Result<(), Error> {
     let settings = WorkerSettings::load()?;
-    let inbox = Inbox {
-        db: connect(&settings.worker_database_url).await?,
-    };
-    eprintln!("No executor configured. Incoming jobs will remain pending.");
+    let db = connect(&settings.worker_database_url).await?;
     tokio::select! {
-        _ = run_consumer(&settings, &inbox) => {},
+        _ = retry("Inbox", || run_inbox(&settings, &db)) => {},
+        _ = retry("Outbox", || run_outbox(&settings, &db)) => {},
         _ = shutdown() => {},
     }
     Ok(())

@@ -1,7 +1,7 @@
 use crate::support::{integration_context::IntegrationContext, job::job};
 use sandbox_worker::infrastructure::db::model::job_status::JobStatus;
 use sandbox_worker::infrastructure::db::model::{job as stored_job, result_outbox, session};
-use sandbox_worker::infrastructure::messaging::rabbitmq::result_publisher::ResultPublisher;
+use sandbox_worker::jobs::run_outbox;
 use sea_orm::{ConnectionTrait, EntityTrait, PaginatorTrait};
 use std::time::Duration;
 use tokio::time::timeout;
@@ -32,14 +32,11 @@ async fn result_and_job_commit_together_and_unrouted_results_remain_available() 
         .unwrap();
     assert_eq!(context.execute_next().await.unwrap(), Some(first.id));
 
-    let publisher =
-        ResultPublisher::connect(&std::env::var("TEST_AMQP_URL").unwrap(), &context.queue)
-            .await
-            .unwrap();
-    timeout(Duration::from_secs(15), publisher.run(db))
+    let error = timeout(Duration::from_secs(15), run_outbox(&context.settings(), db))
         .await
         .unwrap()
         .unwrap_err();
+    assert_eq!(error.to_string(), "Result publication was not confirmed");
     let message = result_outbox::Entity::find()
         .one(db)
         .await
@@ -48,6 +45,5 @@ async fn result_and_job_commit_together_and_unrouted_results_remain_available() 
     assert_eq!(message.execution_id, first.id);
     assert_eq!(message.payload["step_number"], 1);
     assert!(context.execute_next().await.unwrap().is_none());
-    drop(publisher);
     context.finish().await;
 }
