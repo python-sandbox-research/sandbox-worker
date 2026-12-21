@@ -1,6 +1,11 @@
-use crate::support::{integration_context::IntegrationContext, job::job};
+use crate::support::{integration_context::integration_context, job::job};
 use futures_util::TryStreamExt;
-use sandbox_worker::jobs::run_executor;
+use sandbox_framework::{
+    analysis::code_analyzer::CodeAnalyzer, sandbox, session::state_controller::StateController,
+};
+use sandbox_worker::executions::application::use_cases::execute_next_job::ExecuteNextJob;
+use sandbox_worker::executions::infrastructure::executor::poller::run_executor;
+use sandbox_worker::executions::infrastructure::messaging::rabbitmq::vm_executor::connect_executor;
 use sea_orm::ConnectionTrait;
 use serde_json::Value;
 use std::time::Duration;
@@ -9,16 +14,22 @@ use tokio::time::timeout;
 #[tokio::test]
 #[ignore = "requires worker PostgreSQL and RabbitMQ"]
 async fn saved_job_reaches_vm_queue_before_waiting_for_new_commands() {
-    let context = IntegrationContext::new().await;
+    let context = integration_context().await;
     let pending = job(1, "session", 1);
     context.inbox.receive(&pending).await.unwrap();
-    let mut settings = context.settings();
-    settings.vm_request_queue = context.queue.clone();
-    settings.execution_queue = format!("{}.missing", context.queue);
+    let mut stop = sandbox_worker::shutdown::shutdown().unwrap();
+    let vm = connect_executor(&context.amqp_url, &context.queue)
+        .await
+        .unwrap();
+    let status = vm.connection.status().clone();
+    let execute_next = ExecuteNextJob {
+        store: context.repository(),
+        sandbox: sandbox(CodeAnalyzer::default(), StateController, vm),
+    };
     let mut requests = context
         .channel
         .basic_consume(
-            settings.vm_request_queue.clone().into(),
+            context.queue.clone().into(),
             "".into(),
             Default::default(),
             Default::default(),
@@ -38,7 +49,7 @@ async fn saved_job_reaches_vm_queue_before_waiting_for_new_commands() {
         delivery
     };
     let delivery = tokio::select! {
-        result = run_executor(&settings, &context.inbox.db) => panic!("Executor stopped: {result:?}"),
+        result = run_executor(&execute_next, &status, &mut stop) => panic!("Executor stopped: {result:?}"),
         result = timeout(Duration::from_secs(10), check) => result.unwrap(),
     };
     let request: Value = serde_json::from_slice(&delivery.data).unwrap();

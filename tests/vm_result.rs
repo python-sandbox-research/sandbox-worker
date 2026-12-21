@@ -1,4 +1,4 @@
-use sandbox_worker::infrastructure::messaging::dto::vm_result::VmResult;
+use sandbox_worker::executions::infrastructure::messaging::dto::vm_result::VmResult;
 use serde_json::json;
 use uuid::Uuid;
 

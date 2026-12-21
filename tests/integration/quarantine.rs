@@ -1,21 +1,23 @@
-use crate::support::{integration_context::IntegrationContext, job::job};
+use crate::support::integration_context::payload;
+use crate::support::integration_context::properties;
+use crate::support::{integration_context::integration_context, job::job};
 use lapin::options::{BasicAckOptions, BasicGetOptions};
-use sandbox_worker::infrastructure::db::model::job as stored_job;
+use sandbox_worker::executions::infrastructure::db::model::job as stored_job;
 use sea_orm::{EntityTrait, PaginatorTrait};
 
 #[tokio::test]
 #[ignore = "requires worker PostgreSQL and RabbitMQ; run make test"]
 async fn malformed_and_conflicting_commands_are_quarantined_without_overwriting_jobs() {
-    let context = IntegrationContext::new().await;
+    let context = integration_context().await;
     let mut consumer = context.consumer().await;
     let original = job(1, "session", 1);
-    let mut future = IntegrationContext::payload(&original);
+    let mut future = payload(&original);
     future["schema_version"] = 3.into();
-    let mut invalid_id = IntegrationContext::payload(&original);
+    let mut invalid_id = payload(&original);
     invalid_id["execution_id"] = 1.into();
     let mut wrong_version = original.clone();
     wrong_version.id = uuid::uuid!("39256133-5c27-41fe-a767-3a4dea90b1e6");
-    let mut empty = IntegrationContext::payload(&original);
+    let mut empty = payload(&original);
     empty["code"] = "  ".into();
     let mut nul = original.clone();
     nul.code.text = "x\0y".into();
@@ -25,31 +27,22 @@ async fn malformed_and_conflicting_commands_are_quarantined_without_overwriting_
     runtime.code.version = ".15".into();
     for (bytes, job) in [
         (b"{".to_vec(), &original),
+        (serde_json::to_vec(&payload(&nul)).unwrap(), &nul),
         (
-            serde_json::to_vec(&IntegrationContext::payload(&nul)).unwrap(),
-            &nul,
-        ),
-        (
-            serde_json::to_vec(&IntegrationContext::payload(&oversized)).unwrap(),
+            serde_json::to_vec(&payload(&oversized)).unwrap(),
             &oversized,
         ),
-        (
-            serde_json::to_vec(&IntegrationContext::payload(&runtime)).unwrap(),
-            &runtime,
-        ),
+        (serde_json::to_vec(&payload(&runtime)).unwrap(), &runtime),
         (serde_json::to_vec(&future).unwrap(), &original),
         (serde_json::to_vec(&invalid_id).unwrap(), &original),
         (serde_json::to_vec(&empty).unwrap(), &original),
         (
-            serde_json::to_vec(&IntegrationContext::payload(&wrong_version)).unwrap(),
+            serde_json::to_vec(&payload(&wrong_version)).unwrap(),
             &wrong_version,
         ),
     ] {
         context
-            .publish_raw(
-                &bytes,
-                IntegrationContext::properties(job).with_expiration("60000".into()),
-            )
+            .publish_raw(&bytes, properties(job).with_expiration("60000".into()))
             .await;
         context.receive(&mut consumer).await.unwrap();
         let quarantined = context

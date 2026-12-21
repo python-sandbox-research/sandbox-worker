@@ -5,18 +5,16 @@ use sea_orm_migration::prelude::*;
 
 pub struct Migrator;
 
-impl Migrator {
-    pub async fn apply(db: &DatabaseConnection) -> Result<(), DbErr> {
-        let tx = db.begin().await?;
-        tx.query_one(
-            &Query::select()
-                .expr(Func::cust(Alias::new("pg_advisory_xact_lock")).arg(76315002))
-                .to_owned(),
-        )
-        .await?;
-        Self::up(&tx, None).await?;
-        tx.commit().await
-    }
+pub async fn apply_migrations(db: &DatabaseConnection) -> Result<(), DbErr> {
+    let tx = db.begin().await?;
+    tx.query_one(
+        &Query::select()
+            .expr(Func::cust(Alias::new("pg_advisory_xact_lock")).arg(76315002))
+            .to_owned(),
+    )
+    .await?;
+    Migrator::up(&tx, None).await?;
+    tx.commit().await
 }
 
 #[async_trait::async_trait]

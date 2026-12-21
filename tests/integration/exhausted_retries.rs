@@ -1,12 +1,12 @@
-use crate::support::{integration_context::IntegrationContext, job::job};
-use sandbox_worker::infrastructure::db::model::result_outbox;
+use crate::support::{integration_context::integration_context, job::job};
+use sandbox_worker::executions::infrastructure::db::model::result_outbox;
 use sea_orm::{ConnectionTrait, EntityTrait};
 use std::sync::atomic::Ordering;
 
 #[tokio::test]
 #[ignore = "requires worker PostgreSQL and RabbitMQ; run make test"]
 async fn exhausted_job_retries_only_the_result_after_outbox_failure() {
-    let context = IntegrationContext::new().await;
+    let context = integration_context().await;
     let first = job(1, "a", 1);
     context.inbox.receive(&first).await.unwrap();
     context.executor.fail.store(true, Ordering::SeqCst);

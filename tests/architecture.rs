@@ -12,8 +12,9 @@ fn application_compiles_without_database_or_broker_dependencies() {
     fs::write(
         temp.join("lib.rs"),
         format!(
-            "#[path = {:?}] pub mod application; #[path = {:?}] pub mod error;",
-            root.join("src/application/mod.rs"),
+            "pub mod executions {{ #[path = {:?}] pub mod domain; #[path = {:?}] pub mod application; }} #[path = {:?}] pub mod error;",
+            root.join("src/executions/domain/mod.rs"),
+            root.join("src/executions/application/mod.rs"),
             root.join("src/error.rs"),
         ),
     )

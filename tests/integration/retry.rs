@@ -1,10 +1,10 @@
-use crate::support::{integration_context::IntegrationContext, job::job};
+use crate::support::{integration_context::integration_context, job::job};
 use std::sync::atomic::Ordering;
 
 #[tokio::test]
 #[ignore = "requires worker PostgreSQL and RabbitMQ; run make test"]
 async fn executor_failure_leaves_the_step_pending_and_blocks_its_successor() {
-    let context = IntegrationContext::new().await;
+    let context = integration_context().await;
     let first = job(1, "session", 1);
     let second = job(2, "session", 2);
     context.inbox.receive(&first).await.unwrap();

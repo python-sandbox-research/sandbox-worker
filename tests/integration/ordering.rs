@@ -1,11 +1,11 @@
-use crate::support::{integration_context::IntegrationContext, job::job};
-use sandbox_worker::infrastructure::db::model::job as stored_job;
+use crate::support::{integration_context::integration_context, job::job};
+use sandbox_worker::executions::infrastructure::db::model::job as stored_job;
 use sea_orm::{EntityTrait, QuerySelect, TransactionTrait};
 
 #[tokio::test]
 #[ignore = "requires worker PostgreSQL and RabbitMQ; run make test"]
 async fn out_of_order_arrival_and_concurrent_dispatchers_preserve_session_order() {
-    let context = IntegrationContext::new().await;
+    let context = integration_context().await;
     let mut consumer = context.consumer().await;
     let first = job(9, "a", 1);
     let second = job(2, "a", 2);

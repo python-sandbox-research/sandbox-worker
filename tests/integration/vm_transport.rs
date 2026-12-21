@@ -1,32 +1,32 @@
-use crate::support::{integration_context::IntegrationContext, job::job};
-use lapin::Connection;
+use crate::support::{integration_context::integration_context, job::job};
 use sandbox_framework::{
-    Sandbox, analysis::code_analyzer::CodeAnalyzer, session::state_controller::StateController,
+    analysis::code_analyzer::CodeAnalyzer, sandbox, session::state_controller::StateController,
 };
-use sandbox_worker::application::use_cases::execute_next_job::ExecuteNextJob;
-use sandbox_worker::infrastructure::{
-    db::model::job as stored_job, messaging::rabbitmq::vm_executor::VmExecutor,
+use sandbox_worker::executions::application::use_cases::execute_next_job::ExecuteNextJob;
+use sandbox_worker::executions::infrastructure::{
+    db::model::job as stored_job, messaging::rabbitmq::vm_executor::connect_executor,
 };
 use sea_orm::EntityTrait;
 
 #[tokio::test]
 #[ignore = "requires worker PostgreSQL and RabbitMQ"]
 async fn unrouted_vm_request_does_not_consume_job_attempts() {
-    let context = IntegrationContext::new().await;
-    let settings = context.settings();
+    let context = integration_context().await;
+
     let command = job(1, "session", 1);
     context.inbox.receive(&command).await.unwrap();
-    let vm = VmExecutor {
-        connection: Connection::connect(&settings.vm_amqp_url, Default::default())
-            .await
-            .unwrap(),
-        queue: settings.vm_request_queue,
-    };
+    let vm = connect_executor(&context.amqp_url, &format!("{}.vm", context.queue))
+        .await
+        .unwrap();
     let executor = ExecuteNextJob {
-        store: context.inbox.clone(),
-        sandbox: Sandbox::new(CodeAnalyzer::default(), StateController, vm),
+        store: context.repository(),
+        sandbox: sandbox(CodeAnalyzer::default(), StateController, vm),
     };
     let error = executor.execute().await.unwrap_err();
+    assert!(matches!(
+        error,
+        sandbox_worker::executions::application::application_error::ApplicationError::Transport(_)
+    ));
     assert!(error.to_string().contains("VM request was not confirmed"));
     let saved = stored_job::Entity::find_by_id(command.id)
         .one(&context.inbox.db)

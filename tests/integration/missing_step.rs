@@ -1,8 +1,6 @@
-use crate::support::{integration_context::IntegrationContext, job::job};
+use crate::support::{integration_context::integration_context, job::job};
 use futures_util::TryStreamExt;
-use lapin::options::QueueDeclareOptions;
-use sandbox_worker::infrastructure::db::repository::claim_gap::claim_gap;
-use sandbox_worker::jobs::run_outbox;
+use sandbox_worker::executions::infrastructure::db::repository::claim_gap::claim_gap;
 use sea_orm::ConnectionTrait;
 use std::time::Duration;
 use tokio::time::timeout;
@@ -10,7 +8,7 @@ use tokio::time::timeout;
 #[tokio::test]
 #[ignore = "requires worker PostgreSQL and RabbitMQ"]
 async fn missing_step_requests_replay_until_predecessor_arrives() {
-    let context = IntegrationContext::new().await;
+    let context = integration_context().await;
     let db = &context.inbox.db;
     let second = job(2, "a", 2);
     context.inbox.receive(&second).await.unwrap();
@@ -18,18 +16,8 @@ async fn missing_step_requests_replay_until_predecessor_arrives() {
     let due = "UPDATE execution_inbox SET replay_at = now()";
     db.execute_unprepared(due).await.unwrap();
     let queue = format!("{}.results", context.queue);
-    context
-        .channel
-        .queue_declare(
-            queue.clone().into(),
-            QueueDeclareOptions {
-                exclusive: true,
-                ..Default::default()
-            },
-            Default::default(),
-        )
-        .await
-        .unwrap();
+    let poller = context.poller().await;
+    let mut stop = sandbox_worker::shutdown::shutdown().unwrap();
     let mut requests = context
         .channel
         .basic_consume(
@@ -40,9 +28,9 @@ async fn missing_step_requests_replay_until_predecessor_arrives() {
         )
         .await
         .unwrap();
-    let settings = context.settings();
+
     let request = tokio::select! {
-        result = run_outbox(&settings, db) => panic!("Outbox stopped: {result:?}"),
+        result = poller.run(&mut stop) => panic!("Outbox stopped: {result:?}"),
         result = timeout(Duration::from_secs(5), requests.try_next()) => result.unwrap().unwrap().unwrap(),
     };
     assert_eq!(

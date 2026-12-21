@@ -1,12 +1,12 @@
-use crate::support::{integration_context::IntegrationContext, job::job};
+use crate::support::{integration_context::integration_context, job::job};
 use lapin::options::BasicGetOptions;
-use sandbox_worker::infrastructure::db::model::job as stored_job;
+use sandbox_worker::executions::infrastructure::db::model::job as stored_job;
 use sea_orm::{EntityTrait, PaginatorTrait};
 
 #[tokio::test]
 #[ignore = "requires worker PostgreSQL and RabbitMQ; run make test"]
 async fn inbox_survives_reconnect_and_redelivery_without_repeating_completed_execution() {
-    let mut context = IntegrationContext::new().await;
+    let mut context = integration_context().await;
     let first = job(1, "session", 1);
     context.publish(&first).await;
     let channel = context.connection.create_channel().await.unwrap();

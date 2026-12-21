@@ -1,5 +1,5 @@
-use crate::support::{integration_context::IntegrationContext, job::job};
-use sandbox_worker::infrastructure::db::repository::claim_result::claim_result;
+use crate::support::{integration_context::integration_context, job::job};
+use sandbox_worker::executions::infrastructure::db::repository::claim_result::claim_result;
 use sea_orm::{ConnectionTrait, TransactionTrait};
 use std::time::Duration;
 use tokio::time::timeout;
@@ -7,7 +7,7 @@ use tokio::time::timeout;
 #[tokio::test]
 #[ignore = "requires worker PostgreSQL and RabbitMQ"]
 async fn outbox_skips_locks_and_leases_but_preserves_session_order() {
-    let context = IntegrationContext::new().await;
+    let context = integration_context().await;
     for command in [job(1, "a", 1), job(2, "a", 2), job(3, "b", 1)] {
         context.inbox.receive(&command).await.unwrap();
         context.execute_next().await.unwrap().unwrap();

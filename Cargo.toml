@@ -4,7 +4,22 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.98"
 autotests = false
-default-run = "sandbox-worker"
+
+[[bin]]
+name = "worker-inbox-consumer"
+path = "src/inbox_consumer/main.rs"
+
+[[bin]]
+name = "worker-executor"
+path = "src/executor/main.rs"
+
+[[bin]]
+name = "worker-outbox-poller"
+path = "src/outbox_poller/main.rs"
+
+[[bin]]
+name = "worker-cleanup"
+path = "src/cleanup/main.rs"
 
 [[bin]]
 name = "worker-migrate"

@@ -1,5 +1,5 @@
-use crate::support::{integration_context::IntegrationContext, job::job};
-use sandbox_worker::infrastructure::db::{
+use crate::support::{integration_context::integration_context, job::job};
+use sandbox_worker::executions::infrastructure::db::{
     errors::inbox_error::InboxError,
     model::{job as stored_job, receipt},
     repository::claim_gap::claim_gap,
@@ -10,7 +10,7 @@ use sha2::{Digest, Sha256};
 #[tokio::test]
 #[ignore = "requires worker PostgreSQL and RabbitMQ"]
 async fn cleanup_preserves_delivery_deduplication_and_step_order() {
-    let context = IntegrationContext::new().await;
+    let context = integration_context().await;
     let inbox = &context.inbox;
     let mut first = job(1, "a", 1);
     first.code.text = "print(\"привет\", \"C:\\tmp\")\n".into();

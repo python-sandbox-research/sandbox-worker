@@ -1,11 +1,11 @@
-use crate::support::{integration_context::IntegrationContext, job::job};
-use sandbox_worker::infrastructure::db::model::{result_outbox, session};
+use crate::support::{integration_context::integration_context, job::job};
+use sandbox_worker::executions::infrastructure::db::model::{result_outbox, session};
 use sea_orm::{EntityTrait, PaginatorTrait};
 
 #[tokio::test]
 #[ignore = "requires worker PostgreSQL and RabbitMQ; run make test"]
 async fn invalid_changes_roll_back_but_timeout_completes_without_saving_state() {
-    let mut context = IntegrationContext::new().await;
+    let mut context = integration_context().await;
     let first = job(1, "session", 1);
     let second = job(2, "session", 2);
     context.inbox.receive(&first).await.unwrap();

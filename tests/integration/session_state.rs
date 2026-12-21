@@ -1,26 +1,25 @@
-use crate::support::{integration_context::IntegrationContext, job::job};
+use crate::support::{integration_context::integration_context, job::job};
 use sandbox_framework::session::session_state::SessionState;
 use sandbox_framework::session::{
     access_policy::AccessPolicy, data_access::DataAccess, session_context::SessionContext,
-    session_repository::SessionRepository,
 };
-use sandbox_worker::application::ports::{
+use sandbox_worker::executions::application::ports::{
     execution_store::ExecutionStore, execution_transaction::ExecutionTransaction,
 };
-use sandbox_worker::infrastructure::db::model::job_status::JobStatus;
-use sandbox_worker::infrastructure::db::model::{job as stored_job, session};
+use sandbox_worker::executions::infrastructure::db::model::job_status::JobStatus;
+use sandbox_worker::executions::infrastructure::db::model::{job as stored_job, session};
 use sea_orm::{ConnectionTrait, EntityTrait};
 
 #[tokio::test]
 #[ignore = "requires worker PostgreSQL and RabbitMQ; run make test"]
 async fn session_state_commits_with_completion_and_survives_reconnection() {
-    let mut context = IntegrationContext::new().await;
+    let mut context = integration_context().await;
     let initial: SessionState = [
         ("counter".into(), b"0".to_vec()),
         ("secret".into(), b"hidden".to_vec()),
     ]
     .into();
-    let mut tx = context.inbox.begin().await.unwrap();
+    let mut tx = context.repository().begin().await.unwrap();
     let permissions = AccessPolicy {
         read: vec![DataAccess::Variable("counter".into())],
         write: vec![
