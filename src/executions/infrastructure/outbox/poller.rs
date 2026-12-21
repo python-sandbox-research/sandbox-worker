@@ -16,6 +16,10 @@ pub struct OutboxPoller {
 
 impl OutboxPoller {
     pub async fn request_missing_step(&self) -> Result<bool, Error> {
+        // this is needed for the situations when we have e.g 4 commands:
+        // 1. execute step 1, 2. execute step2, 3. execute step3, 4. execute step4
+        // step2 was missed, time for step3, but we can't execute step3 because step2 is stuck
+        // in this case we need to send message to our api to re-sent the command for step2
         let Some(blocked) = claim_gap(&self.db).await? else {
             return Ok(false);
         };
@@ -34,6 +38,7 @@ impl OutboxPoller {
     }
 
     pub async fn publish_next(&self) -> Result<Option<Uuid>, Error> {
+        // If everything is ok in our order just notify api that result is ready so we can display it
         let Some(message) = claim_result(&self.db).await? else {
             return Ok(None);
         };
@@ -44,6 +49,7 @@ impl OutboxPoller {
                 &message.payload,
             )
             .await?;
+        // clenaup after ourselves
         result_outbox::Entity::delete_by_id(message.sequence)
             .filter(result_outbox::Column::AvailableAt.eq(message.available_at))
             .exec(&self.db)

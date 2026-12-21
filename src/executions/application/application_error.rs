@@ -30,7 +30,6 @@ impl std::error::Error for ApplicationError {
     }
 }
 
-// The framework exposes a boxed error at the executor boundary.
 pub fn sandbox_error(error: Error) -> ApplicationError {
     match error.downcast::<ApplicationError>() {
         Ok(error) => *error,
