@@ -1,10 +1,13 @@
 mod cancellation;
 mod delivery;
 mod exhausted_retries;
+mod expired_lease;
 mod failed_program;
 mod inbox_without_vm;
 mod legacy_delivery;
+mod missing_step;
 mod ordering;
+mod outbox_lease;
 mod pending_inbox;
 mod quarantine;
 mod result_delivery;

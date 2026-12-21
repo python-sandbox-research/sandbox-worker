@@ -1,31 +1,49 @@
 use crate::error::Error;
 use crate::infrastructure::db::model::result_outbox;
+use crate::infrastructure::db::repository::claim_gap::claim_gap;
+use crate::infrastructure::db::repository::claim_result::claim_result;
 use crate::infrastructure::messaging::rabbitmq::result_publisher::connect_publisher;
 use crate::settings::worker_settings::WorkerSettings;
-use sea_orm::{DatabaseConnection, EntityTrait, QueryOrder, QuerySelect, TransactionTrait};
-use std::time::Duration;
+use sea_orm::{ColumnTrait, DatabaseConnection, EntityTrait, QueryFilter};
+use std::time::{Duration, Instant};
 use tokio::time::sleep;
 
 pub async fn run_outbox(settings: &WorkerSettings, db: &DatabaseConnection) -> Result<(), Error> {
     let publisher = connect_publisher(&settings.amqp_url, &settings.execution_queue).await?;
+    let mut scan_at = Instant::now();
     loop {
-        let tx = db.begin().await?;
-        let message = result_outbox::Entity::find()
-            .order_by_asc(result_outbox::Column::Sequence)
-            .lock_exclusive()
-            .one(&tx)
-            .await?;
-        let Some(message) = message else {
-            tx.rollback().await?;
+        if Instant::now() >= scan_at {
+            if let Some(blocked) = claim_gap(db).await? {
+                eprintln!(
+                    "Missing step {} in session {}",
+                    blocked.step_number - 1,
+                    blocked.session_id
+                );
+                publisher
+                    .publish(
+                        "execution.replay.v1",
+                        blocked.id,
+                        &serde_json::json!({"blocked_execution_id": blocked.id}),
+                    )
+                    .await?;
+            } else {
+                scan_at = Instant::now() + Duration::from_secs(5);
+            }
+        }
+        let Some(message) = claim_result(db).await? else {
             sleep(Duration::from_millis(200)).await;
             continue;
         };
         publisher
-            .publish(message.execution_id, &message.payload)
+            .publish(
+                "execution.result.v1",
+                message.execution_id,
+                &message.payload,
+            )
             .await?;
         result_outbox::Entity::delete_by_id(message.sequence)
-            .exec(&tx)
+            .filter(result_outbox::Column::AvailableAt.eq(message.available_at))
+            .exec(db)
             .await?;
-        tx.commit().await?;
     }
 }

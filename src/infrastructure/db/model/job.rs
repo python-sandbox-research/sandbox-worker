@@ -17,6 +17,7 @@ pub struct Model {
     pub status: JobStatus,
     pub failed_attempts: i32,
     pub available_at: TimeDateTimeWithTimeZone,
+    pub replay_at: TimeDateTimeWithTimeZone,
 }
 
 impl ActiveModelBehavior for ActiveModel {}

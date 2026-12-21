@@ -9,10 +9,11 @@ use sandbox_framework::execution::execution_result::ExecutionResult;
 use sandbox_framework::session::{
     session_context::SessionContext, session_repository::SessionRepository,
 };
+use sea_orm::entity::prelude::TimeDateTimeWithTimeZone;
 use sea_orm::sea_query::{Alias, Expr, ExprTrait, LockBehavior, LockType, Query};
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, DatabaseTransaction, EntityTrait,
-    QueryFilter, QueryOrder, QuerySelect, Set,
+    ActiveModelTrait, ColumnTrait, Condition, DatabaseTransaction, EntityTrait, QueryFilter,
+    QueryOrder, QuerySelect, QueryTrait, Set,
 };
 use uuid::Uuid;
 
@@ -37,7 +38,9 @@ impl SessionRepository for PostgresExecutionTransaction {
 }
 
 impl ExecutionTransaction for PostgresExecutionTransaction {
-    async fn next_ready(&mut self) -> Result<Option<(ExecutionJob, i32)>, Error> {
+    type Lease = TimeDateTimeWithTimeZone;
+
+    async fn next_ready(&mut self) -> Result<Option<(ExecutionJob, i32, Self::Lease)>, Error> {
         let previous = Alias::new("previous");
         let finished_predecessor = Query::select()
             .expr(Expr::val(1))
@@ -58,7 +61,9 @@ impl ExecutionTransaction for PostgresExecutionTransaction {
                     .is_in([JobStatus::Completed, JobStatus::Skipped]),
             )
             .to_owned();
-        let mut query = job::Entity::find()
+        let next = job::Entity::find()
+            .select_only()
+            .column(job::Column::Id)
             .filter(job::Column::Status.eq(JobStatus::Pending))
             .filter(Expr::col(job::Column::AvailableAt).lte(Expr::current_timestamp()))
             .filter(
@@ -67,47 +72,58 @@ impl ExecutionTransaction for PostgresExecutionTransaction {
                     .add(Expr::exists(finished_predecessor)),
             )
             .order_by_asc(job::Column::AvailableAt)
-            .order_by_asc(job::Column::Id);
-        QuerySelect::query(&mut query).lock_with_tables_behavior(
-            LockType::Update,
-            [job::Entity],
-            LockBehavior::SkipLocked,
-        );
-        let Some(row) = query.one(&self.transaction).await? else {
-            return Ok(None);
-        };
-        // Rollback must undo session writes without releasing the inbox lock.
-        self.transaction
-            .execute_unprepared("SAVEPOINT attempt")
-            .await?;
-        let failures = row.failed_attempts;
-        Ok(Some((row.into_job(), failures)))
+            .order_by_asc(job::Column::Id)
+            .limit(1)
+            .lock_with_behavior(LockType::Update, LockBehavior::SkipLocked)
+            .into_query();
+        let lease = Expr::cust("clock_timestamp() + INTERVAL '60 seconds'");
+        let claimed = job::Entity::update_many()
+            .filter(Expr::col(job::Column::Id).eq(next))
+            .col_expr(job::Column::AvailableAt, lease)
+            .exec_with_returning(&self.transaction)
+            .await?
+            .pop();
+        Ok(claimed.map(|row| {
+            let (failures, lease) = (row.failed_attempts, row.available_at);
+            (row.into_job(), failures, lease)
+        }))
     }
 
-    async fn defer(&mut self, id: Uuid, failures: i32, delay_seconds: i32) -> Result<(), Error> {
-        self.transaction
-            .execute_unprepared("ROLLBACK TO SAVEPOINT attempt")
-            .await?;
+    async fn defer(
+        &mut self,
+        id: Uuid,
+        lease: Self::Lease,
+        failures: i32,
+        delay_seconds: i32,
+    ) -> Result<(), Error> {
         let available_at = Expr::cust("clock_timestamp()")
             .add(Expr::val(delay_seconds).mul(Expr::cust("INTERVAL '1 second'")));
-        job::Entity::update_many()
+        let updated = job::Entity::update_many()
             .filter(job::Column::Id.eq(id))
+            .filter(job::Column::AvailableAt.eq(lease))
+            .filter(Expr::col(job::Column::AvailableAt).gt(Expr::cust("clock_timestamp()")))
+            .filter(job::Column::Status.eq(JobStatus::Pending))
             .col_expr(job::Column::FailedAttempts, Expr::value(failures))
             .col_expr(job::Column::AvailableAt, available_at)
             .exec(&self.transaction)
             .await?;
+        if updated.rows_affected != 1 {
+            return Err(format!("Lost lease for job {id}").into());
+        }
         Ok(())
     }
 
-    async fn complete(&mut self, id: Uuid) -> Result<(), Error> {
+    async fn complete(&mut self, id: Uuid, lease: Self::Lease) -> Result<(), Error> {
         let updated = job::Entity::update_many()
             .filter(job::Column::Id.eq(id))
+            .filter(job::Column::AvailableAt.eq(lease))
+            .filter(Expr::col(job::Column::AvailableAt).gt(Expr::cust("clock_timestamp()")))
             .filter(job::Column::Status.eq(JobStatus::Pending))
             .col_expr(job::Column::Status, Expr::value(JobStatus::Completed))
             .exec(&self.transaction)
             .await?;
         if updated.rows_affected != 1 {
-            return Err(format!("No pending job with ID {id}").into());
+            return Err(format!("Lost lease for job {id}").into());
         }
         Ok(())
     }

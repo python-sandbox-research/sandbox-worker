@@ -1,3 +1,4 @@
+use super::session_snapshot::SessionSnapshot;
 use crate::application::ports::execution_store::ExecutionStore;
 use crate::application::ports::execution_transaction::ExecutionTransaction;
 use crate::error::Error;
@@ -6,6 +7,7 @@ use sandbox_framework::analysis::analyzer::Analyzer;
 use sandbox_framework::execution::execution_result::ExecutionResult;
 use sandbox_framework::execution::executor::Executor;
 use sandbox_framework::session::session_controller::SessionController;
+use sandbox_framework::session::session_repository::SessionRepository;
 use uuid::Uuid;
 
 const RETRY_DELAYS: [i32; 4] = [2, 10, 30, 120];
@@ -18,10 +20,13 @@ pub struct ExecuteNextJob<S, A, C, E> {
 impl<S: ExecutionStore, A: Analyzer, C: SessionController, E: Executor> ExecuteNextJob<S, A, C, E> {
     pub async fn execute(&self) -> Result<Option<Uuid>, Error> {
         let mut transaction = self.store.begin().await?;
-        let Some((job, mut failures)) = transaction.next_ready().await? else {
+        let Some((job, mut failures, lease)) = transaction.next_ready().await? else {
             return Ok(None);
         };
+        transaction.commit().await?;
+
         let attempt = async {
+            let mut session = SessionSnapshot::default();
             let result = if failures as usize > RETRY_DELAYS.len() {
                 ExecutionResult {
                     exit_code: 126,
@@ -29,10 +34,21 @@ impl<S: ExecutionStore, A: Analyzer, C: SessionController, E: Executor> ExecuteN
                     ..Default::default()
                 }
             } else {
-                self.sandbox.execute(&mut transaction, &job).await?
+                let mut read = self.store.begin().await?;
+                session.original = read.load(&job.session_id).await?;
+                read.commit().await?;
+                self.sandbox.execute(&mut session, &job).await?
             };
-            transaction.complete(job.id).await?;
-            transaction.append_result(&job, &result).await
+            let mut transaction = self.store.begin().await?;
+            transaction.complete(job.id, lease).await?;
+            if let Some(updated) = session.updated {
+                if transaction.load(&job.session_id).await? != session.original {
+                    return Err("Session changed during execution".into());
+                }
+                transaction.save(&job.session_id, &updated).await?;
+            }
+            transaction.append_result(&job, &result).await?;
+            transaction.commit().await
         }
         .await;
         if let Err(error) = attempt {
@@ -45,11 +61,11 @@ impl<S: ExecutionStore, A: Analyzer, C: SessionController, E: Executor> ExecuteN
                     .copied()
                     .unwrap_or(0)
             };
-            transaction.defer(job.id, failures, delay).await?;
+            let mut transaction = self.store.begin().await?;
+            transaction.defer(job.id, lease, failures, delay).await?;
             transaction.commit().await?;
             return Err(format!("{}: {error}", job.id).into());
         }
-        transaction.commit().await?;
         Ok(Some(job.id))
     }
 }

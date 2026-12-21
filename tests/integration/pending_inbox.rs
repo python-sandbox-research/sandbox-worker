@@ -1,6 +1,7 @@
 use crate::support::{integration_context::IntegrationContext, job::job};
 use futures_util::TryStreamExt;
 use sandbox_worker::jobs::run_executor;
+use sea_orm::ConnectionTrait;
 use serde_json::Value;
 use std::time::Duration;
 use tokio::time::timeout;
@@ -25,9 +26,20 @@ async fn saved_job_reaches_vm_queue_before_waiting_for_new_commands() {
         .await
         .unwrap();
 
+    let check = async {
+        let delivery = requests.try_next().await.unwrap().unwrap();
+        context
+            .inbox
+            .db
+            .execute_unprepared("SELECT id FROM execution_inbox FOR UPDATE NOWAIT")
+            .await
+            .unwrap();
+        assert_eq!(context.execute_next().await.unwrap(), None);
+        delivery
+    };
     let delivery = tokio::select! {
         result = run_executor(&settings, &context.inbox.db) => panic!("Executor stopped: {result:?}"),
-        result = timeout(Duration::from_secs(10), requests.try_next()) => result.unwrap().unwrap().unwrap(),
+        result = timeout(Duration::from_secs(10), check) => result.unwrap(),
     };
     let request: Value = serde_json::from_slice(&delivery.data).unwrap();
     assert_eq!(request["execution_id"], pending.id.to_string());

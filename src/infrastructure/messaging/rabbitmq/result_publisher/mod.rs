@@ -15,7 +15,12 @@ pub struct ResultPublisher {
 }
 
 impl ResultPublisher {
-    pub async fn publish(&self, id: Uuid, payload: &serde_json::Value) -> Result<(), Error> {
+    pub async fn publish(
+        &self,
+        kind: &str,
+        id: Uuid,
+        payload: &serde_json::Value,
+    ) -> Result<(), Error> {
         let payload = serde_json::to_vec(payload)?;
         let confirmation = timeout(Duration::from_secs(10), async {
             self.channel
@@ -30,7 +35,7 @@ impl ResultPublisher {
                     BasicProperties::default()
                         .with_delivery_mode(2)
                         .with_content_type("application/json".into())
-                        .with_type("execution.result.v1".into())
+                        .with_type(kind.into())
                         .with_message_id(id.to_string().into()),
                 )
                 .await?

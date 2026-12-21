@@ -11,6 +11,9 @@ async fn skipped_step_stays_skipped_and_releases_its_successor() {
     let first = job(1, "session", 1);
     let second = job(2, "session", 2);
     context.inbox.receive(&first).await.unwrap();
+    let mut claim = context.inbox.begin().await.unwrap();
+    let (_, _, lease) = claim.next_ready().await.unwrap().unwrap();
+    claim.commit().await.unwrap();
     stored_job::ActiveModel {
         id: Set(first.id),
         status: Set(JobStatus::Skipped),
@@ -24,7 +27,7 @@ async fn skipped_step_stays_skipped_and_releases_its_successor() {
     context.inbox.receive(&second).await.unwrap();
     {
         let mut tx = context.inbox.begin().await.unwrap();
-        assert!(tx.complete(first.id).await.is_err());
+        assert!(tx.complete(first.id, lease).await.is_err());
     }
 
     assert_eq!(context.execute_next().await.unwrap(), Some(second.id));
