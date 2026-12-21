@@ -11,13 +11,19 @@ use sandbox_worker::retry::retry;
 use sandbox_worker::settings::executor_settings::ExecutorSettings;
 
 pub async fn bootstrap(settings: ExecutorSettings) -> Result<(), Error> {
+    settings.validate()?;
     let db = connect(
         &settings.worker_database_url,
         settings.database_max_connections,
     )
     .await?;
     retry(async |stop| {
-        let executor = connect_executor(&settings.vm_amqp_url, &settings.vm_request_queue).await?;
+        let executor = connect_executor(
+            &settings.vm_amqp_url,
+            &settings.vm_request_queue,
+            db.clone(),
+        )
+        .await?;
         let status = executor.connection.status().clone();
         let execute_next = ExecuteNextJob {
             store: PostgresExecutionRepository { db: db.clone() },

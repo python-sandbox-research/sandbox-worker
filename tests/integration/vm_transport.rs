@@ -15,9 +15,13 @@ async fn unrouted_vm_request_does_not_consume_job_attempts() {
 
     let command = job(1, "session", 1);
     context.inbox.receive(&command).await.unwrap();
-    let vm = connect_executor(&context.amqp_url, &format!("{}.vm", context.queue))
-        .await
-        .unwrap();
+    let vm = connect_executor(
+        &context.amqp_url,
+        &format!("{}.vm", context.queue),
+        context.inbox.db.clone(),
+    )
+    .await
+    .unwrap();
     let executor = ExecuteNextJob {
         store: context.repository(),
         sandbox: sandbox(CodeAnalyzer::default(), StateController, vm),

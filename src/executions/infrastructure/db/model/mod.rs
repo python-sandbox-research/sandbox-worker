@@ -5,3 +5,4 @@ pub mod receipt;
 pub mod relation;
 pub mod result_outbox;
 pub mod session;
+pub mod vm_result_inbox;

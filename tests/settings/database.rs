@@ -17,6 +17,7 @@ fn each_role_requires_only_its_database_and_own_broker() {
     let vm = [
         ("VM_AMQP_URL".into(), "amqp://vm".into()),
         ("VM_REQUEST_QUEUE".into(), "requests".into()),
+        ("VM_RESULT_QUEUE".into(), "results".into()),
     ];
     let db: DatabaseSettings = envy::from_iter(database.clone()).unwrap();
     let messaging: MessagingSettings =

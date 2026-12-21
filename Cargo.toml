@@ -18,6 +18,10 @@ name = "worker-outbox-poller"
 path = "src/outbox_poller/main.rs"
 
 [[bin]]
+name = "worker-vm-result-consumer"
+path = "src/vm_result_consumer/main.rs"
+
+[[bin]]
 name = "worker-cleanup"
 path = "src/cleanup/main.rs"
 

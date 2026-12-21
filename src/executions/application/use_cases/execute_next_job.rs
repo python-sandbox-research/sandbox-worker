@@ -76,6 +76,7 @@ impl<S: ExecutionStore, A: Analyzer, C: SessionController, E: Executor> ExecuteN
         if let Err(error) = attempt {
             let delay = match &error {
                 ApplicationError::Repository(_) | ApplicationError::Transport(_) => 10,
+                ApplicationError::AwaitingVm => return Ok(Some(job.id)),
                 ApplicationError::LeaseLost(_) => return Err(error),
                 ApplicationError::Execution(_) => {
                     let delay = retry_policy::retry_delay(failures);

@@ -30,6 +30,7 @@ impl MigratorTrait for Migrator {
             Box::new(crate::migrations::inbox_retries::Migration),
             Box::new(crate::migrations::delivery_leases::Migration),
             Box::new(crate::migrations::inbox_retention::Migration),
+            Box::new(crate::migrations::vm_result_inbox::Migration),
         ]
     }
 }

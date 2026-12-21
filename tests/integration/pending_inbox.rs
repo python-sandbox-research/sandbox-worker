@@ -18,7 +18,7 @@ async fn saved_job_reaches_vm_queue_before_waiting_for_new_commands() {
     let pending = job(1, "session", 1);
     context.inbox.receive(&pending).await.unwrap();
     let mut stop = sandbox_worker::shutdown::shutdown().unwrap();
-    let vm = connect_executor(&context.amqp_url, &context.queue)
+    let vm = connect_executor(&context.amqp_url, &context.queue, context.inbox.db.clone())
         .await
         .unwrap();
     let status = vm.connection.status().clone();

@@ -8,3 +8,4 @@ pub mod migrator;
 pub mod result_outbox;
 pub mod session_permissions;
 pub mod session_state;
+pub mod vm_result_inbox;
