@@ -21,10 +21,12 @@ pub async fn claim_gap(db: &DatabaseConnection) -> Result<Option<BlockedStep>, D
         .limit(1)
         .lock_with_behavior(LockType::Update, LockBehavior::SkipLocked)
         .into_query();
+
     let mut claim = Entity::update_many()
         .filter(Expr::col(Column::Id).eq(next))
         .col_expr(Column::ReplayAt, after_seconds(60))
         .into_query();
+
     claim.returning(Query::returning().columns([
         Column::Id,
         Column::SessionId,
