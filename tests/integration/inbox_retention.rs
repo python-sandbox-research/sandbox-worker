@@ -1,15 +1,19 @@
 use crate::support::{integration_context::IntegrationContext, job::job};
 use sandbox_worker::infrastructure::db::{
-    errors::inbox_error::InboxError, model::job as stored_job, repository::claim_gap::claim_gap,
+    errors::inbox_error::InboxError,
+    model::{job as stored_job, receipt},
+    repository::claim_gap::claim_gap,
 };
 use sea_orm::{ConnectionTrait, EntityTrait, PaginatorTrait};
+use sha2::{Digest, Sha256};
 
 #[tokio::test]
 #[ignore = "requires worker PostgreSQL and RabbitMQ"]
 async fn cleanup_preserves_delivery_deduplication_and_step_order() {
     let context = IntegrationContext::new().await;
     let inbox = &context.inbox;
-    let first = job(1, "a", 1);
+    let mut first = job(1, "a", 1);
+    first.code.text = "print(\"привет\", \"C:\\tmp\")\n".into();
     let next = job(2, "a", 2);
     inbox.receive(&first).await.unwrap();
     inbox.receive(&next).await.unwrap();
@@ -30,11 +34,29 @@ async fn cleanup_preserves_delivery_deduplication_and_step_order() {
     db.execute_unprepared("DELETE FROM result_outbox")
         .await
         .unwrap();
+    db.execute_unprepared(
+        "ALTER TABLE execution_receipts ADD CONSTRAINT reject_archive CHECK (false)",
+    )
+    .await
+    .unwrap();
+    assert!(inbox.archive().await.is_err());
+    assert_eq!(stored_job::Entity::find().count(db).await.unwrap(), 2);
+    db.execute_unprepared("ALTER TABLE execution_receipts DROP CONSTRAINT reject_archive")
+        .await
+        .unwrap();
     let (archived, redelivery) = tokio::join!(inbox.archive(), inbox.receive(&first));
     assert_eq!(archived.unwrap(), 1);
     redelivery.unwrap();
     assert_eq!(inbox.archive().await.unwrap(), 0);
 
+    let saved = receipt::Entity::find_by_id(first.id)
+        .one(db)
+        .await
+        .unwrap()
+        .unwrap();
+    // Text produced by the original PostgreSQL archive for this command.
+    let legacy = r#"["print(\"привет\", \"C:\\tmp\")\n", "python", "3.15"]"#;
+    assert_eq!(saved.fingerprint, Sha256::digest(legacy)[..]);
     inbox.receive(&first).await.unwrap();
     let mut changed = first.clone();
     changed.code.text.push('x');

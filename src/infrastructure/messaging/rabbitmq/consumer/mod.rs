@@ -1,11 +1,11 @@
 mod connect;
 pub use connect::connect_consumer;
 
+use super::publish_confirmed::publish_confirmed;
 use crate::error::Error;
 use futures_util::TryStreamExt;
 use lapin::message::Delivery;
-use lapin::options::BasicPublishOptions;
-use lapin::{BasicProperties, Channel, Confirmation, Connection, Consumer};
+use lapin::{BasicProperties, Channel, Connection, Consumer};
 use std::time::Duration;
 use tokio::time::timeout;
 
@@ -35,25 +35,16 @@ impl RabbitConsumer {
         if let Some(session) = delivery.properties.correlation_id() {
             properties = properties.with_correlation_id(session.clone());
         }
-        let confirmation = timeout(Duration::from_secs(10), async {
-            self.channel
-                .basic_publish(
-                    "".into(),
-                    self.invalid_queue.clone().into(),
-                    BasicPublishOptions {
-                        mandatory: true,
-                        ..Default::default()
-                    },
-                    &delivery.data,
-                    properties,
-                )
-                .await?
-                .await
-        })
-        .await??;
-        if !matches!(confirmation, Confirmation::Ack(None)) {
-            return Err(std::io::Error::other("quarantine publication was not confirmed").into());
-        }
-        Ok(())
+        timeout(
+            Duration::from_secs(10),
+            publish_confirmed(
+                &self.channel,
+                &self.invalid_queue,
+                &delivery.data,
+                properties,
+                "quarantine publication was not confirmed",
+            ),
+        )
+        .await?
     }
 }

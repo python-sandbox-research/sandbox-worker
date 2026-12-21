@@ -33,5 +33,6 @@ async fn invalid_changes_roll_back_but_timeout_completes_without_saving_state() 
 
     context.executor.result = Default::default();
     assert_eq!(context.execute_next().await.unwrap(), Some(second.id));
+    assert_eq!(session::Entity::find().count(db).await.unwrap(), 0);
     context.finish().await;
 }

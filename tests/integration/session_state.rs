@@ -113,6 +113,17 @@ async fn session_state_commits_with_completion_and_survives_reconnection() {
     ]
     .into();
     assert_eq!(saved.state, serde_json::to_value(expected).unwrap());
+    context
+        .inbox
+        .db
+        .execute_unprepared(
+            "ALTER TABLE session_states ADD CONSTRAINT reject_rewrite CHECK (false) NOT VALID",
+        )
+        .await
+        .unwrap();
+    let third = job(3, "session", 3);
+    context.inbox.receive(&third).await.unwrap();
+    assert_eq!(context.execute_next().await.unwrap(), Some(third.id));
     assert_eq!(context.execute_next().await.unwrap(), None);
     context.finish().await;
 }

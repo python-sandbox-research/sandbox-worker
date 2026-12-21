@@ -1,36 +1,36 @@
-use crate::infrastructure::db::model::job::{Column, Entity, Model};
+use crate::infrastructure::db::after_seconds::after_seconds;
+use crate::infrastructure::db::model::blocked_step::BlockedStep;
+use crate::infrastructure::db::model::job::{Column, Entity};
 use crate::infrastructure::db::model::job_status::JobStatus;
-use sea_orm::sea_query::{Expr, ExprTrait, LockBehavior, LockType};
+use crate::infrastructure::db::previous_step::previous_step;
+use sea_orm::sea_query::{Expr, ExprTrait, LockBehavior, LockType, Query};
 use sea_orm::{
-    ColumnTrait, DatabaseConnection, DbErr, EntityTrait, QueryFilter, QueryOrder, QuerySelect,
-    QueryTrait,
+    ColumnTrait, DatabaseConnection, DbErr, EntityTrait, FromQueryResult, QueryFilter, QueryOrder,
+    QuerySelect, QueryTrait,
 };
 
-pub async fn claim_gap(db: &DatabaseConnection) -> Result<Option<Model>, DbErr> {
+pub async fn claim_gap(db: &DatabaseConnection) -> Result<Option<BlockedStep>, DbErr> {
     let next = Entity::find()
         .select_only()
         .column(Column::Id)
         .filter(Column::Status.eq(JobStatus::Pending))
         .filter(Column::StepNumber.gt(1))
         .filter(Expr::col(Column::ReplayAt).lte(Expr::current_timestamp()))
-        .filter(Expr::cust(
-            "NOT EXISTS (
-            SELECT 1 FROM execution_steps previous
-            WHERE previous.session_id = execution_inbox.session_id
-              AND previous.step_number = execution_inbox.step_number - 1
-        )",
-        ))
+        .filter(Expr::not_exists(previous_step()))
         .order_by_asc(Column::ReplayAt)
         .limit(1)
         .lock_with_behavior(LockType::Update, LockBehavior::SkipLocked)
         .into_query();
-    Ok(Entity::update_many()
+    let mut claim = Entity::update_many()
         .filter(Expr::col(Column::Id).eq(next))
-        .col_expr(
-            Column::ReplayAt,
-            Expr::cust("clock_timestamp() + INTERVAL '1 minute'"),
-        )
-        .exec_with_returning(db)
-        .await?
-        .pop())
+        .col_expr(Column::ReplayAt, after_seconds(60))
+        .into_query();
+    claim.returning(Query::returning().columns([
+        Column::Id,
+        Column::SessionId,
+        Column::StepNumber,
+    ]));
+    BlockedStep::find_by_statement(db.get_database_backend().build(&claim))
+        .one(db)
+        .await
 }

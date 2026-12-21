@@ -8,9 +8,3 @@ pub struct WorkerSettings {
     pub vm_amqp_url: String,
     pub vm_request_queue: String,
 }
-
-impl WorkerSettings {
-    pub fn load() -> Result<Self, envy::Error> {
-        envy::from_env()
-    }
-}

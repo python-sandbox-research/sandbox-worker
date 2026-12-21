@@ -9,7 +9,7 @@ use sandbox_worker::shutdown::shutdown;
 
 #[tokio::main]
 async fn main() -> Result<(), Error> {
-    let settings = WorkerSettings::load()?;
+    let settings: WorkerSettings = envy::from_env()?;
     let db = connect(&settings.worker_database_url).await?;
     tokio::select! {
         _ = retry("Inbox", || run_inbox(&settings, &db)) => {},

@@ -1,8 +1,11 @@
+use super::publish_confirmed::publish_confirmed;
+use crate::application::ports::transport_error::TransportError;
 use crate::error::Error;
 use crate::infrastructure::messaging::rabbitmq::decode_vm_reply::decode_vm_reply;
 use futures_util::TryStreamExt;
-use lapin::options::{BasicConsumeOptions, BasicPublishOptions};
-use lapin::{BasicProperties, Channel, Confirmation, Connection};
+use lapin::message::Delivery;
+use lapin::options::BasicConsumeOptions;
+use lapin::{BasicProperties, Connection};
 use sandbox_framework::execution::{
     execution_job::ExecutionJob, execution_plan::ExecutionPlan, execution_result::ExecutionResult,
     executor::Executor,
@@ -10,7 +13,6 @@ use sandbox_framework::execution::{
 use sandbox_framework::session::session_controller::SessionController;
 use std::time::Duration;
 use tokio::time::timeout;
-use uuid::Uuid;
 
 const REPLY_TO: &str = "amq.rabbitmq.reply-to";
 
@@ -29,12 +31,16 @@ impl Executor for VmExecutor {
         if plan != &ExecutionPlan::default() {
             return Err("VM transport does not support session data or file access".into());
         }
-        timeout(Duration::from_secs(40), self.request(job)).await?
+        let reply = timeout(Duration::from_secs(40), self.request(job))
+            .await
+            .map_err(|error| TransportError(error.into()))?
+            .map_err(TransportError)?;
+        decode_vm_reply(reply, job.id)
     }
 }
 
 impl VmExecutor {
-    async fn request(&self, job: &ExecutionJob) -> Result<ExecutionResult, Error> {
+    async fn request(&self, job: &ExecutionJob) -> Result<Delivery, Error> {
         let channel = self.connection.create_channel().await?;
         channel.confirm_select(Default::default()).await?;
         let mut replies = channel
@@ -48,49 +54,29 @@ impl VmExecutor {
                 Default::default(),
             )
             .await?;
-        let attempt = job.id;
-        self.publish(&channel, job, attempt).await?;
-        let reply = replies
-            .try_next()
-            .await?
-            .ok_or("VM reply consumer cancelled")?;
-        decode_vm_reply(reply, job.id, attempt)
-    }
-
-    async fn publish(
-        &self,
-        channel: &Channel,
-        job: &ExecutionJob,
-        attempt: Uuid,
-    ) -> Result<(), Error> {
         let payload = serde_json::to_vec(&serde_json::json!({
             "execution_id": job.id,
-            "attempt_id": attempt,
+            "attempt_id": job.id,
             "language": job.code.language,
             "version": job.code.version,
             "code": job.code.text,
         }))?;
-        let confirmation = channel
-            .basic_publish(
-                "".into(),
-                self.queue.clone().into(),
-                BasicPublishOptions {
-                    mandatory: true,
-                    ..Default::default()
-                },
-                &payload,
-                BasicProperties::default()
-                    .with_type("execution.requested.v1".into())
-                    .with_message_id(attempt.to_string().into())
-                    .with_content_type("application/json".into())
-                    .with_delivery_mode(2)
-                    .with_reply_to(REPLY_TO.into()),
-            )
+        publish_confirmed(
+            &channel,
+            &self.queue,
+            &payload,
+            BasicProperties::default()
+                .with_type("execution.requested.v1".into())
+                .with_message_id(job.id.to_string().into())
+                .with_content_type("application/json".into())
+                .with_delivery_mode(2)
+                .with_reply_to(REPLY_TO.into()),
+            "VM request was not confirmed",
+        )
+        .await?;
+        replies
+            .try_next()
             .await?
-            .await?;
-        if !matches!(confirmation, Confirmation::Ack(None)) {
-            return Err("VM request was not confirmed".into());
-        }
-        Ok(())
+            .ok_or_else(|| "VM reply consumer cancelled".into())
     }
 }

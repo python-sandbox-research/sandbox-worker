@@ -3,19 +3,19 @@ use sandbox_framework::session::{
     session_context::SessionContext, session_repository::SessionRepository,
 };
 
-#[derive(Default)]
-pub(super) struct SessionSnapshot {
-    pub original: Option<SessionContext>,
-    pub updated: Option<SessionContext>,
+pub struct SessionSnapshot<'a> {
+    pub original: Option<&'a SessionContext>,
+    pub updated: &'a mut Option<SessionContext>,
 }
 
-impl SessionRepository for SessionSnapshot {
+impl SessionRepository for SessionSnapshot<'_> {
     async fn load(&mut self, _: &str) -> Result<Option<SessionContext>, Error> {
-        Ok(self.original.clone())
+        Ok(self.original.cloned())
     }
 
     async fn save(&mut self, _: &str, session: &SessionContext) -> Result<(), Error> {
-        self.updated = Some(session.clone());
+        *self.updated = (self.original.unwrap_or(&SessionContext::default()) != session)
+            .then(|| session.clone());
         Ok(())
     }
 }

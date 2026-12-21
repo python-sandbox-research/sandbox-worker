@@ -20,8 +20,9 @@ sandbox-framework = { git = "https://github.com/python-sandbox-research/sandbox-
 envy = "0.4.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha2 = { version = "0.11", default-features = false }
 sea-orm = { version = "2.0.4", default-features = false, features = ["macros", "sqlx-postgres", "runtime-tokio-rustls", "with-json", "with-uuid", "with-time"] }
 sea-orm-migration = { version = "2.0.4", default-features = false, features = ["sqlx-postgres", "runtime-tokio-rustls"] }
 lapin = { version = "4.13.0", default-features = false, features = ["tokio", "rustls--ring", "rustls-native-certs"] }
-tokio = { version = "1.54.1", features = ["macros", "net", "rt-multi-thread", "sync", "signal", "time"] }
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "signal", "time"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
