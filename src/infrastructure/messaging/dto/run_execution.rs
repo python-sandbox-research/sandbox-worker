@@ -44,9 +44,11 @@ impl RunExecution {
                 .session_id
                 .bytes()
                 .all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+            || message.code.len() > 64 * 1024
+            || message.code.contains('\0')
             || message.code.trim().is_empty()
             || [&message.language, &message.version].iter().any(|value| {
-                value.is_empty()
+                !value.starts_with(|c: char| c.is_ascii_alphanumeric())
                     || value.len() > 64
                     || !value
                         .bytes()

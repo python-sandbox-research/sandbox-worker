@@ -1,5 +1,6 @@
 pub mod delivery_leases;
 pub mod execution_uuid;
+pub mod inbox_retention;
 pub mod inbox_retries;
 pub mod inbox_status;
 pub mod initial;

@@ -17,8 +17,26 @@ async fn malformed_and_conflicting_commands_are_quarantined_without_overwriting_
     wrong_version.id = uuid::uuid!("39256133-5c27-41fe-a767-3a4dea90b1e6");
     let mut empty = IntegrationContext::payload(&original);
     empty["code"] = "  ".into();
+    let mut nul = original.clone();
+    nul.code.text = "x\0y".into();
+    let mut oversized = original.clone();
+    oversized.code.text = "x".repeat(64 * 1024 + 1);
+    let mut runtime = original.clone();
+    runtime.code.version = ".15".into();
     for (bytes, job) in [
         (b"{".to_vec(), &original),
+        (
+            serde_json::to_vec(&IntegrationContext::payload(&nul)).unwrap(),
+            &nul,
+        ),
+        (
+            serde_json::to_vec(&IntegrationContext::payload(&oversized)).unwrap(),
+            &oversized,
+        ),
+        (
+            serde_json::to_vec(&IntegrationContext::payload(&runtime)).unwrap(),
+            &runtime,
+        ),
         (serde_json::to_vec(&future).unwrap(), &original),
         (serde_json::to_vec(&invalid_id).unwrap(), &original),
         (serde_json::to_vec(&empty).unwrap(), &original),

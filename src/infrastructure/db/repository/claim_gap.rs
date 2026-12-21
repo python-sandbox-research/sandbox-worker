@@ -15,7 +15,7 @@ pub async fn claim_gap(db: &DatabaseConnection) -> Result<Option<Model>, DbErr> 
         .filter(Expr::col(Column::ReplayAt).lte(Expr::current_timestamp()))
         .filter(Expr::cust(
             "NOT EXISTS (
-            SELECT 1 FROM execution_inbox previous
+            SELECT 1 FROM execution_steps previous
             WHERE previous.session_id = execution_inbox.session_id
               AND previous.step_number = execution_inbox.step_number - 1
         )",

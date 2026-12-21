@@ -18,6 +18,8 @@ pub struct Model {
     pub failed_attempts: i32,
     pub available_at: TimeDateTimeWithTimeZone,
     pub replay_at: TimeDateTimeWithTimeZone,
+    pub created_at: TimeDateTimeWithTimeZone,
+    pub completed_at: Option<TimeDateTimeWithTimeZone>,
 }
 
 impl ActiveModelBehavior for ActiveModel {}

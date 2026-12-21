@@ -44,7 +44,7 @@ impl ExecutionTransaction for PostgresExecutionTransaction {
         let previous = Alias::new("previous");
         let finished_predecessor = Query::select()
             .expr(Expr::val(1))
-            .from_as(job::Entity, previous.clone())
+            .from_as(Alias::new("execution_steps"), previous.clone())
             .and_where(
                 Expr::col((previous.clone(), job::Column::SessionId))
                     .equals((job::Entity, job::Column::SessionId)),
@@ -120,6 +120,7 @@ impl ExecutionTransaction for PostgresExecutionTransaction {
             .filter(Expr::col(job::Column::AvailableAt).gt(Expr::cust("clock_timestamp()")))
             .filter(job::Column::Status.eq(JobStatus::Pending))
             .col_expr(job::Column::Status, Expr::value(JobStatus::Completed))
+            .col_expr(job::Column::CompletedAt, Expr::current_timestamp())
             .exec(&self.transaction)
             .await?;
         if updated.rows_affected != 1 {
