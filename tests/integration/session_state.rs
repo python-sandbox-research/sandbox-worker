@@ -73,6 +73,7 @@ async fn session_state_commits_with_completion_and_survives_reconnection() {
         .await
         .unwrap();
 
+    context.make_ready(first.id).await;
     assert_eq!(context.execute_next().await.unwrap(), Some(first.id));
     let saved_job = stored_job::Entity::find_by_id(first.id)
         .one(&context.inbox.db)

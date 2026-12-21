@@ -110,6 +110,17 @@ impl IntegrationContext {
         .await
     }
 
+    pub async fn make_ready(&self, id: uuid::Uuid) {
+        use sandbox_worker::infrastructure::db::model::job;
+        use sea_orm::{ColumnTrait, EntityTrait, QueryFilter, sea_query::Expr};
+        job::Entity::update_many()
+            .filter(job::Column::Id.eq(id))
+            .col_expr(job::Column::AvailableAt, Expr::current_timestamp())
+            .exec(&self.inbox.db)
+            .await
+            .unwrap();
+    }
+
     pub async fn reconnect(&self) -> Inbox {
         Inbox {
             db: Database::connect(self.options.clone()).await.unwrap(),

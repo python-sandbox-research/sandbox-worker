@@ -1,6 +1,6 @@
 use crate::support::{integration_context::IntegrationContext, job::job};
 use futures_util::TryStreamExt;
-use sandbox_worker::jobs::run_inbox;
+use sandbox_worker::jobs::run_executor;
 use serde_json::Value;
 use std::time::Duration;
 use tokio::time::timeout;
@@ -26,7 +26,7 @@ async fn saved_job_reaches_vm_queue_before_waiting_for_new_commands() {
         .unwrap();
 
     let delivery = tokio::select! {
-        result = run_inbox(&settings, &context.inbox.db) => panic!("Inbox stopped: {result:?}"),
+        result = run_executor(&settings, &context.inbox.db) => panic!("Executor stopped: {result:?}"),
         result = timeout(Duration::from_secs(10), requests.try_next()) => result.unwrap().unwrap().unwrap(),
     };
     let request: Value = serde_json::from_slice(&delivery.data).unwrap();

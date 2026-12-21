@@ -15,6 +15,8 @@ pub struct Model {
     pub language: String,
     pub version: String,
     pub status: JobStatus,
+    pub failed_attempts: i32,
+    pub available_at: TimeDateTimeWithTimeZone,
 }
 
 impl ActiveModelBehavior for ActiveModel {}

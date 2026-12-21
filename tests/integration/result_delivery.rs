@@ -27,6 +27,8 @@ async fn result_and_job_commit_together_and_unrouted_results_remain_available() 
         JobStatus::Pending
     );
     assert_eq!(session::Entity::find().count(db).await.unwrap(), 0);
+    assert_eq!(context.execute_next().await.unwrap(), None);
+    context.make_ready(first.id).await;
     db.execute_unprepared("ALTER TABLE result_outbox DROP CONSTRAINT reject_insert")
         .await
         .unwrap();

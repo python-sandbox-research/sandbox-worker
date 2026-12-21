@@ -1,6 +1,8 @@
 mod cancellation;
 mod delivery;
+mod exhausted_retries;
 mod failed_program;
+mod inbox_without_vm;
 mod legacy_delivery;
 mod ordering;
 mod pending_inbox;

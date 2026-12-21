@@ -18,6 +18,7 @@ async fn invalid_changes_roll_back_but_timeout_completes_without_saving_state() 
 
     context.executor.result.exit_code = 124;
     context.executor.result.stderr = "Execution timed out".into();
+    context.make_ready(first.id).await;
     assert_eq!(context.execute_next().await.unwrap(), Some(first.id));
     assert_eq!(session::Entity::find().count(db).await.unwrap(), 0);
     let message = result_outbox::Entity::find()

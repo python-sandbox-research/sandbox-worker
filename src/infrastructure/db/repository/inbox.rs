@@ -23,6 +23,7 @@ impl Inbox {
             language: Set(execution.code.language.clone()),
             version: Set(execution.code.version.clone()),
             status: Set(JobStatus::Pending),
+            ..Default::default()
         })
         .on_conflict(OnConflict::new().do_nothing().to_owned())
         .exec_without_returning(&self.db)
@@ -37,6 +38,10 @@ impl Inbox {
 
 impl ExecutionStore for Inbox {
     type Transaction = PostgresExecutionTransaction;
+
+    fn is_storage_error(&self, error: &Error) -> bool {
+        error.is::<sea_orm::DbErr>()
+    }
 
     async fn begin(&self) -> Result<Self::Transaction, Error> {
         Ok(PostgresExecutionTransaction::new(self.db.begin().await?))
