@@ -2643,7 +2643,7 @@ dependencies = [
 [[package]]
 name = "sandbox-framework"
 version = "0.1.0"
-source = "git+https://github.com/python-sandbox-research/sandbox-framework.git?rev=537ba99cff667100113f6da64a22a63d52756785#537ba99cff667100113f6da64a22a63d52756785"
+source = "git+https://github.com/python-sandbox-research/sandbox-framework.git#9be83fd84f0f0e1f64dc8e3f847ac950f8d412d9"
 dependencies = [
  "serde",
  "uuid",
